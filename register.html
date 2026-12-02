@@ -6,7 +6,8 @@
   <title>Register Farmer Account — Geosense Smart Agriculture</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="js/i18n.js"></script>
   <style>
     :root {
       --ink: #0b1d3a;
@@ -23,9 +24,10 @@
 
     body {
       background: #f8fafc;
-      font-family: 'Inter Tight', system-ui, -apple-system, sans-serif;
+      font-family: 'Inter Tight', 'Noto Sans Kannada', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
       color: var(--ink);
       min-height: 100vh;
+      line-height: 1.55;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -33,6 +35,25 @@
       padding: 24px;
       position: relative;
       overflow-x: hidden;
+    }
+
+    html:lang(hi) body,
+    html:lang(kn) body,
+    html:lang(mr) body {
+      line-height: 1.65;
+    }
+
+    .auth-lang-select {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--ink);
+      background: #f1f5f9;
+      border: 1px solid rgba(11, 29, 58, 0.14);
+      border-radius: 999px;
+      padding: 5px 10px;
+      cursor: pointer;
+      outline: none;
     }
 
     body::before {
@@ -142,6 +163,26 @@
       gap: 12px;
     }
 
+    @media (max-width: 520px) {
+      body {
+        padding: 12px;
+      }
+      .auth-container {
+        padding: 24px 18px;
+        border-radius: 16px;
+      }
+      .brand-header {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .field input, .field select {
+        font-size: 16px;
+      }
+    }
+
     .btn-submit {
       width: 100%;
       padding: 13px;
@@ -204,12 +245,13 @@
       text-decoration: underline;
     }
   </style>
+  <script src="js/anti-inspect.js" defer></script>
 </head>
 <body>
 
   <div class="auth-container">
     <div class="brand-header">
-      <a href="/" class="brand-link">
+      <a href="index.html" class="brand-link">
         <svg viewBox="0 0 48 48" fill="none" width="28" height="28" style="flex-shrink: 0; border-radius: 7px;">
         <defs>
           <linearGradient id="brand-bg" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
@@ -233,121 +275,203 @@
       </svg>
         <span class="brand-name">Geosense</span>
       </a>
-      <a href="/" class="back-home">← Back to home</a>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <select id="auth-lang-select" class="auth-lang-select" aria-label="Select Language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी (Hindi)</option>
+          <option value="kn">ಕನ್ನಡ (Kannada)</option>
+          <option value="mr">मराठी (Marathi)</option>
+        </select>
+        <a href="index.html" class="back-home">← <span data-i18n="auth.back">Back</span></a>
+      </div>
     </div>
 
-    <h1>Farmer Registration</h1>
-    <p class="subtitle">Set up your intelligent agriculture account in seconds.</p>
+    <h1 data-i18n="auth.reg_title">Farmer Registration</h1>
+    <p class="subtitle" data-i18n="auth.reg_sub">Set up your intelligent agriculture account in seconds.</p>
 
     <div id="error-alert" class="alert alert-error"></div>
 
-    <form id="register-form">
-      <div class="field">
-        <label for="full_name">Full Name</label>
-        <input type="text" id="full_name" name="full_name" required placeholder="e.g. Sardar Harpreet Singh" />
-      </div>
-
-      <div class="field">
-        <label for="email">Email Address</label>
-        <input type="email" id="email" name="email" required placeholder="farmer@example.com" />
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="password">Password</label>
-          <input type="password" id="password" name="password" minlength="6" required placeholder="••••••••" />
-        </div>
-        <div class="field">
-          <label for="region">Farm Region / State</label>
-          <input type="text" id="region" name="region" placeholder="e.g. Punjab, Gujarat" />
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="phone">Mobile Number (Optional)</label>
-        <input type="tel" id="phone" name="phone" placeholder="+91 98765 43210" />
-      </div>
-
-      <button type="submit" id="submit-btn" class="btn-submit">
-        <span class="dot"></span> Create Account & Enter Dashboard
-      </button>
-    </form>
-
-    <div style="margin-top: 14px; text-align: center;">
-      <button type="button" id="btn-google-register" class="btn-submit" style="background: #ffffff; color: #0b1d3a; border: 1px solid #cbd5e1; margin-top: 0; box-shadow: 0 1px 2px rgba(0,0,0,0.05);">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="margin-right: 4px;">
+    <!-- Full-Width Google Sign Up Above Divider -->
+    <div style="margin-bottom: 14px;">
+      <div id="reg-gsi-slot" style="display:none;justify-content:center;width:100%;min-height:42px;"></div>
+      <button type="button" id="btn-google-register" class="btn-submit" style="width: 100%; background: #ffffff; color: #0b1d3a; border: 1px solid #cbd5e1; margin-top: 0; border-radius: 10px; padding: 11px 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09Z" fill="#4285F4"/>
           <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23Z" fill="#34A853"/>
           <path d="M5.84 14.1c-.22-.66-.35-1.36-.35-2.1s.13-1.44.35-2.1V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.84Z" fill="#FBBC05"/>
           <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38Z" fill="#EB4335"/>
         </svg>
-        Sign up with Google
+        <span id="reg-google-label" data-i18n="auth.google_btn">Continue with Google</span>
       </button>
     </div>
 
+    <div style="display: flex; align-items: center; text-align: center; font-size: 12.5px; color: #94a3b8; margin: 14px 0;">
+      <span style="flex:1; border-bottom:1px solid rgba(11,29,58,0.1);"></span>
+      <span style="padding: 0 12px;" data-i18n="auth.or_email">or with email</span>
+      <span style="flex:1; border-bottom:1px solid rgba(11,29,58,0.1);"></span>
+    </div>
+
+    <form id="register-form">
+      <div class="field">
+        <label for="full_name" data-i18n="auth.full_name">Full Name</label>
+        <input type="text" id="full_name" name="full_name" required data-i18n-placeholder="auth.full_name_placeholder" placeholder="e.g. Sardar Harpreet Singh" />
+      </div>
+
+      <div class="field">
+        <label for="email" data-i18n="auth.email_label">Email Address</label>
+        <input type="email" id="email" name="email" required data-i18n-placeholder="auth.email_placeholder" placeholder="farmer@example.com" />
+      </div>
+
+      <div class="grid-2">
+        <div class="field" style="position:relative;">
+          <label for="password" data-i18n="auth.password_placeholder">Password</label>
+          <input type="password" id="password" name="password" minlength="6" required placeholder="••••••••" style="padding-right:38px;" />
+          <button type="button" id="btn-toggle-reg-pwd" aria-label="Toggle password visibility" style="position:absolute;right:10px;top:33px;background:none;border:none;color:#64748b;cursor:pointer;padding:2px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="field">
+          <label for="region" data-i18n="auth.region_label">Farm Region / State</label>
+          <input type="text" id="region" name="region" data-i18n-placeholder="auth.region_placeholder" placeholder="e.g. Karnataka, Punjab" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="phone" data-i18n="auth.phone_label">Mobile Number (Optional)</label>
+        <input type="tel" id="phone" name="phone" placeholder="+91 98765 43210" />
+      </div>
+
+      <button type="submit" id="submit-btn" class="btn-submit">
+        <span class="dot"></span> <span data-i18n="auth.reg_submit">Create Account &amp; Enter Dashboard</span>
+      </button>
+
+      <button type="button" id="btn-guest-register" style="width:100%; margin-top:10px; padding:10px; border-radius:30px; border:1px dashed #cbd5e1; background:transparent; color:#475569; font-family:inherit; font-size:0.86rem; font-weight:500; cursor:pointer;" data-i18n="auth.guest_btn">
+        Continue as Guest (Local Farm Mode)
+      </button>
+    </form>
+
     <div class="auth-footer">
-      Already have an account? <a href="/login">Sign In</a>
+      <span data-i18n="auth.reg_already">Already have an account?</span> <a href="login.html" data-i18n="auth.reg_signin_link">Sign In</a>
     </div>
   </div>
 
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/api-client.js"></script>
   <script>
     if (window.GeosenseApi && window.GeosenseApi.getToken()) {
-      window.location.replace('/dashboard');
+      window.location.replace('dashboard.html');
     }
 
     const form = document.getElementById('register-form');
     const submitBtn = document.getElementById('submit-btn');
     const errorAlert = document.getElementById('error-alert');
+    const regPwd = document.getElementById('password');
+    const regPwdBtn = document.getElementById('btn-toggle-reg-pwd');
+
+    if (regPwdBtn && regPwd) {
+      regPwdBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const isPwd = regPwd.type === 'password';
+        regPwd.type = isPwd ? 'text' : 'password';
+      });
+    }
 
     function showError(msg) {
       errorAlert.textContent = msg;
       errorAlert.style.display = 'block';
     }
 
+    const regTr = (k, fb) => (window.GeosenseI18n ? window.GeosenseI18n.t(k, fb) : fb);
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errorAlert.style.display = 'none';
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<span class="dot"></span> Creating Account...';
+      submitBtn.innerHTML = `<span class="dot"></span> ${regTr('auth.creating_account', 'Creating Account...')}`;
 
       const full_name = document.getElementById('full_name').value.trim();
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
-      const region = document.getElementById('region').value.trim();
+      const region = document.getElementById('region').value.trim() || 'Punjab';
       const phone = document.getElementById('phone').value.trim();
 
       try {
-        await window.GeosenseApi.registerUser({ full_name, email, password, region, phone });
-
-        // Auto-login after registration
-        await window.GeosenseApi.loginUser(email, password);
-
-        window.location.replace('/dashboard');
+        const res = await window.GeosenseApi.registerUser({ full_name, email, password, region, phone }, true);
+        if (!res || !res.access_token) {
+          await window.GeosenseApi.loginUser(email, password, true);
+        }
+        window.location.replace('dashboard.html');
       } catch (err) {
-        showError(err.message || 'Registration failed. Please check your information.');
+        showError(err.message || regTr('auth.err_auth_failed', 'Registration failed. Please check your information.'));
       } finally {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span class="dot"></span> Create Account & Enter Dashboard';
+        submitBtn.innerHTML = `<span class="dot"></span> <span data-i18n="auth.reg_submit">${regTr('auth.reg_submit', 'Create Account & Enter Dashboard')}</span>`;
       }
     });
 
     const googleBtn = document.getElementById('btn-google-register');
+    const regGsiSlot = document.getElementById('reg-gsi-slot');
+
+    if (window.GeosenseApi && typeof window.GeosenseApi.initGoogleIdentity === 'function') {
+      window.GeosenseApi.initGoogleIdentity({
+        buttonContainer: regGsiSlot,
+        buttonText: 'signup_with',
+        redirectTo: 'dashboard.html',
+        remember: true,
+        onReady: () => {
+          if (regGsiSlot) regGsiSlot.style.display = 'flex';
+          if (googleBtn) googleBtn.style.display = 'none';
+        },
+        onUnavailable: () => {
+          if (regGsiSlot) regGsiSlot.style.display = 'none';
+          if (googleBtn) googleBtn.style.display = 'flex';
+        },
+        onError: (err) => {
+          showError(err?.message || 'Google Sign-Up failed. Try Email/Password or Guest Mode.');
+        }
+      });
+    }
+
     if (googleBtn) {
       googleBtn.addEventListener('click', async () => {
         errorAlert.style.display = 'none';
+        const gLabel = document.getElementById('reg-google-label');
         googleBtn.disabled = true;
-        googleBtn.textContent = 'Redirecting to Google...';
+        if (gLabel) gLabel.textContent = 'Opening Google...';
         try {
-          await window.GeosenseApi.signInWithGoogle({
-            redirectTo: `${window.location.origin}/auth/callback`
+          const res = await window.GeosenseApi.signInWithGoogle({
+            redirectTo: 'dashboard.html',
+            buttonContainer: regGsiSlot,
+            buttonText: 'signup_with',
+            remember: true,
+            onReady: () => {
+              if (regGsiSlot) regGsiSlot.style.display = 'flex';
+              googleBtn.style.display = 'none';
+            },
+            onLocalFallback: () => {
+              window.location.href = 'login.html?google_local=1';
+            }
           });
+          if (!res || res.mode !== 'supabase_redirect') {
+            googleBtn.disabled = false;
+            if (gLabel) gLabel.textContent = 'Continue with Google';
+          }
         } catch (err) {
           googleBtn.disabled = false;
-          googleBtn.textContent = 'Sign up with Google';
-          showError(err.message || 'Could not initiate Google sign up.');
+          if (gLabel) gLabel.textContent = 'Continue with Google';
+          showError(err.message || 'Google OAuth is unavailable right now. Use Email/Password or Continue as Guest below.');
         }
+      });
+    }
+
+    const guestBtn = document.getElementById('btn-guest-register');
+    if (guestBtn) {
+      guestBtn.addEventListener('click', async () => {
+        guestBtn.disabled = true;
+        guestBtn.textContent = regTr('auth.entering_guest', 'Entering Local Farm Mode...');
+        await window.GeosenseApi.loginGuest(false);
+        window.location.replace('dashboard.html');
       });
     }
 

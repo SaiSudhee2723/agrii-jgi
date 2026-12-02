@@ -166,7 +166,7 @@ void main(){
 
       if (st.glc) {
         const { gl: g, u } = st.glc;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         g.viewport(0, 0, g.drawingBufferWidth, g.drawingBufferHeight);
         g.uniform2f(u.uRes, st.w + PAD * 2, st.h + PAD * 2);
         g.uniform1f(u.uDpr, dpr);
@@ -334,7 +334,7 @@ void main(){
       T.x = nx;
 
       if (canvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const W = st.w + PAD * 2;
         const Hh = st.h + PAD * 2;
         if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(Hh * dpr)) {
@@ -399,7 +399,7 @@ void main(){
       st.mouse.y = p.y;
       st.mouse.on = true;
       loop();
-    });
+    }, { passive: true });
 
     nav.addEventListener('pointerleave', () => {
       st.mouse.on = false;
@@ -416,7 +416,7 @@ void main(){
       const ro = new ResizeObserver(() => measure());
       ro.observe(nav);
     }
-    window.addEventListener('resize', () => measure());
+    window.addEventListener('resize', () => measure(), { passive: true });
 
     // Re-measure after animations finish
     setTimeout(() => {

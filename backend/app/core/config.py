@@ -22,9 +22,13 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: str = Field(default="placeholder-service-role-key")
     SUPABASE_JWT_SECRET: str = Field(default="placeholder-jwt-secret")
 
+    # Direct Google Identity Services (Official Google OAuth Client ID)
+    GOOGLE_CLIENT_ID: str = Field(default="464746964300-kadvl4qnfnfba69k390tcfd9gtgoljoc.apps.googleusercontent.com")
+
     # Weather & Market
     OPENWEATHER_API_KEY: str = Field(default="")
-    MARKET_DATA_MODE: str = Field(default="demo")
+    DATA_GOV_API_KEY: str = Field(default="579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b")
+    MARKET_DATA_MODE: str = Field(default="live")
 
     @property
     def cors_origin_list(self) -> List[str]:

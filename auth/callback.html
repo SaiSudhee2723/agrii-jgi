@@ -6,7 +6,8 @@
   <title>Authenticating - Geosense Smart Agriculture</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="/js/i18n.js"></script>
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -14,14 +15,20 @@
       padding: 0;
     }
     body {
-      font-family: 'Inter Tight', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'Inter Tight', 'Noto Sans Kannada', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
+      line-height: 1.55;
       display: flex;
       align-items: center;
       justify-content: center;
       background: radial-gradient(circle at 50% 30%, #17325c 0%, #0b1d3a 100%);
       color: #ffffff;
       padding: 24px;
+    }
+    html:lang(hi) body,
+    html:lang(kn) body,
+    html:lang(mr) body {
+      line-height: 1.65;
     }
     .auth-card {
       width: 100%;
@@ -113,14 +120,22 @@
 </head>
 <body>
   <div class="auth-card">
-    <div class="brand">
-      <span class="brand-dot"></span> Geosense AI
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+      <div class="brand" style="margin-bottom:0;">
+        <span class="brand-dot"></span> Geosense AI
+      </div>
+      <select id="auth-lang-select" aria-label="Select Language" style="font-family:inherit;font-size:0.78rem;background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.22);border-radius:999px;padding:4px 10px;outline:none;cursor:pointer;">
+        <option value="en" style="color:#0b1d3a;">English</option>
+        <option value="hi" style="color:#0b1d3a;">हिन्दी (Hindi)</option>
+        <option value="kn" style="color:#0b1d3a;">ಕನ್ನಡ (Kannada)</option>
+        <option value="mr" style="color:#0b1d3a;">मराठी (Marathi)</option>
+      </select>
     </div>
 
     <div id="loading-state">
       <div class="spinner-ring"></div>
-      <h2 class="status-title" id="status-title">Verifying Google Session...</h2>
-      <p class="status-desc" id="status-desc">Establishing secure connection with Supabase Auth and loading your farm profile.</p>
+      <h2 class="status-title" id="status-title" data-i18n="auth.cb_title">Verifying Google Session...</h2>
+      <p class="status-desc" id="status-desc" data-i18n="auth.cb_desc">Establishing secure connection with Supabase Auth and loading your farm profile.</p>
     </div>
 
     <div id="error-box" class="error-box">
@@ -129,9 +144,12 @@
     </div>
 
     <div id="action-state" style="display: none;">
-      <a href="/login" class="btn-return" id="btn-return">
+      <a href="/login.html" class="btn-return" id="btn-return" data-i18n="auth.cb_return">
         Return to Login
       </a>
+      <button type="button" id="btn-callback-guest" class="btn-return" style="margin-top: 10px; background: rgba(47, 224, 208, 0.14); color: #2fe0d0; border: 1px solid rgba(47, 224, 208, 0.4);" data-i18n="auth.guest_btn">
+        Continue as Guest (Local Farm Mode)
+      </button>
     </div>
   </div>
 
@@ -145,6 +163,14 @@
       const errorMessage = document.getElementById('error-message');
       const actionState = document.getElementById('action-state');
       const loadingState = document.getElementById('loading-state');
+      const guestBtn = document.getElementById('btn-callback-guest');
+
+      if (guestBtn) {
+        guestBtn.addEventListener('click', async () => {
+          await window.GeosenseApi.loginGuest(false);
+          window.location.replace('/dashboard.html');
+        });
+      }
 
       function showError(title, msg) {
         if (loadingState) loadingState.querySelector('.spinner-ring').style.display = 'none';
@@ -157,111 +183,26 @@
       }
 
       try {
-        // 1. Check for URL error parameters (e.g. user cancelled Google OAuth consent)
-        const urlParams = new URLSearchParams(window.location.search);
-        const hashParams = new URLSearchParams(window.location.hash.substring(1));
-
-        const oauthError = urlParams.get('error') || hashParams.get('error');
-        const oauthErrorDesc = urlParams.get('error_description') || hashParams.get('error_description');
-
-        if (oauthError) {
-          if (oauthError === 'access_denied') {
-            showError('Sign-In Cancelled', 'You cancelled the Google sign-in process. You can try again whenever you are ready.');
-          } else {
-            showError('Authentication Error', oauthErrorDesc || `Google sign-in returned error: ${oauthError}`);
-          }
-          return;
-        }
-
-        // 2. Initialize Supabase Client
-        let supabase;
-        try {
-          supabase = await window.GeosenseApi.getSupabaseClient();
-        } catch (initErr) {
-          showError('Configuration Required', initErr.message || 'Supabase is not configured.');
-          return;
-        }
-
-        // 3. Process Code Exchange or Hash Session
         statusTitle.textContent = 'Synchronizing Farmer Profile...';
-        
-        // Check if an auth code was returned in query params (?code=...)
-        const code = urlParams.get('code');
-        let session = null;
-
-        if (code) {
-          try {
-            const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-            if (!error && data && data.session) {
-              session = data.session;
-            }
-          } catch (codeErr) {
-            console.warn('Manual exchange notice (SDK may have already exchanged code):', codeErr);
+        const res = await window.GeosenseApi.handleOAuthCallbackIfPresent();
+        if (!res.handled) {
+          if (window.GeosenseApi.getToken()) {
+            window.location.replace('/dashboard.html');
+            return;
           }
+          showError('Session Missing', 'No Google OAuth parameters were received. Please sign in again or use Guest Mode.');
+          return;
         }
-
-        if (!session) {
-          // Check for existing/stored session or hash tokens
-          const { data, error } = await supabase.auth.getSession();
-          if (!error && data && data.session) {
-            session = data.session;
-          }
-        }
-
-        // If no session found in query or storage, wait for onAuthStateChange
-        if (!session) {
-          session = await new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
-              reject(new Error('Authentication session timed out or no valid Google credentials received.'));
-            }, 6000);
-
-            const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-              if (s) {
-                clearTimeout(timeout);
-                subscription.unsubscribe();
-                resolve(s);
-              }
-            });
-          });
-        }
-
-        if (!session || !session.access_token) {
-          showError('Session Missing', 'Could not retrieve an authenticated Google session from Supabase.');
+        if (!res.ok) {
+          showError('Authentication Notice', res.error || 'Google sign-in could not be completed.');
           return;
         }
 
-        // 4. Retrieve User Details
-        const user = session.user;
-        const meta = user.user_metadata || {};
-        const fullName = meta.full_name || meta.name || user.email.split('@')[0];
-        const avatarUrl = meta.avatar_url || meta.picture || null;
-
-        // 5. Save Authenticated Session in Geosense LocalStorage
-        window.GeosenseApi.setSession(session.access_token, {
-          id: user.id,
-          email: user.email,
-          full_name: fullName,
-          avatar_url: avatarUrl,
-          provider: 'google'
-        });
-
-        // 6. Synchronize Profile with Backend / Profiles Table (Creates or Updates)
-        try {
-          await window.GeosenseApi.syncProfile({
-            full_name: fullName,
-            avatar_url: avatarUrl
-          });
-        } catch (syncErr) {
-          console.warn('Profile sync notice:', syncErr);
-        }
-
-        // 7. Successful Authentication -> Redirect to Dashboard
         statusTitle.textContent = 'Success! Redirecting...';
         statusDesc.textContent = 'Welcome back to Geosense Smart Agriculture.';
         setTimeout(() => {
-          window.location.replace('/dashboard');
-        }, 600);
-
+          window.location.replace('/dashboard.html');
+        }, 450);
       } catch (err) {
         console.error('Callback error:', err);
         showError('Sign-In Unsuccessful', err.message || 'An unexpected error occurred during Google authentication.');

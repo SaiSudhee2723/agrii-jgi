@@ -9,6 +9,96 @@ Divides treatment cleanly into:
 
 from typing import Dict, Any, Optional
 
+CONDITION_NAMES: Dict[str, Dict[str, str]] = {
+    "en": {
+        "late_blight": "Late Blight / Water-Soaked Blight Complex",
+        "early_blight_leaf_spot": "Early Blight / Cercospora Leaf Spot",
+        "powdery_mildew": "Powdery Mildew",
+        "rust": "Fungal Leaf Rust",
+        "bacterial": "Bacterial Leaf Blight / Spot",
+        "viral": "Viral Leaf Curl / Mosaic Infection",
+        "spider_mite": "Two-Spotted Spider Mite Infestation",
+        "nutrient_deficiency": "Nitrogen / Potassium Nutrient Deficiency Chlorosis",
+        "healthy": "Healthy Crop Foliage",
+    },
+    "hi": {
+        "late_blight": "पछेती झुलसा रोग (Late Blight)",
+        "early_blight_leaf_spot": "अगेती झुलसा / पत्ती धब्बा रोग (Early Blight / Leaf Spot)",
+        "powdery_mildew": "चूर्णिल आसिता / भभूतिया रोग (Powdery Mildew)",
+        "rust": "गेरुआ / रतुआ रोग (Fungal Rust)",
+        "bacterial": "जीवाणु पत्ती झुलसा रोग (Bacterial Blight)",
+        "viral": "विषाणु पर्णकुंचन / मोज़ेक रोग (Leaf Curl / Mosaic)",
+        "spider_mite": "लाल मकड़ी माइट प्रकोप (Spider Mites)",
+        "nutrient_deficiency": "नाइट्रोजन / पोटाश पोषक तत्व की कमी (Chlorosis)",
+        "healthy": "स्वस्थ फसल की पत्ती",
+    },
+    "kn": {
+        "late_blight": "ತಡವಾದ ಅಂಗಮಾರಿ ರೋಗ (Late Blight)",
+        "early_blight_leaf_spot": "ಮುಂಗಾರು ಅಂಗಮಾರಿ / ಎಲೆ ಚುಕ್ಕೆ ರೋಗ (Early Blight)",
+        "powdery_mildew": "ಬೂದು ರೋಗ (Powdery Mildew)",
+        "rust": "ತುಕ್ಕು ರೋಗ (Fungal Leaf Rust)",
+        "bacterial": "ಬ್ಯಾಕ್ಟೀರಿಯಾ ಎಲೆ ಅಂಗಮಾರಿ (Bacterial Blight)",
+        "viral": "ಎಲೆ ಸುರುಳಿ / ಮೊಸಾಯಿಕ್ ವೈರಸ್ ರೋಗ (Viral)",
+        "spider_mite": "ಕೆಂಪು ನುಸಿ ಕೀಟ ಬಾಧೆ (Spider Mites)",
+        "nutrient_deficiency": "ಸಾರಜನಕ / ಪೊಟ್ಯಾಷ್ ಪೋಷಕಾಂಶ ಕೊರತೆ",
+        "healthy": "ಆರೋಗ್ಯಕರ ಬೆಳೆ ಎಲೆ",
+    },
+    "mr": {
+        "late_blight": "उशिरा येणारा करपा रोग (Late Blight)",
+        "early_blight_leaf_spot": "लवकर येणारा करपा / पानांवरील ठिपके (Early Blight)",
+        "powdery_mildew": "भुरी रोग (Powdery Mildew)",
+        "rust": "तांबेरा रोग (Fungal Rust)",
+        "bacterial": "जिवाणू करपा रोग (Bacterial Blight)",
+        "viral": "पाने गुंडाळणारा / मोजॅक विषाणू रोग (Viral)",
+        "spider_mite": "लाल कोळी कीड प्रादुर्भाव (Spider Mites)",
+        "nutrient_deficiency": "नत्र / पालाश अन्नद्रव्य कमतरता (पिवळेपणा)",
+        "healthy": "निरोगी पिकाचे पान",
+    },
+    "ta": {
+        "late_blight": "பின் பருவ கருகல் நோய் (Late Blight)",
+        "early_blight_leaf_spot": "இலைப் புள்ளி / முன் கருகல் நோய்",
+        "powdery_mildew": "சாம்பல் நோய் (Powdery Mildew)",
+        "rust": "துரு நோய் (Fungal Rust)",
+        "bacterial": "பாக்டீரியா கருகல் நோய் (Bacterial Blight)",
+        "viral": "இலை சுருள் / தேமல் வைரஸ் நோய்",
+        "spider_mite": "சிலந்திப் பேன் தாக்குதல்",
+        "nutrient_deficiency": "நைட்ரஜன் / பொட்டாஷ் சத்து குறைபாடு",
+        "healthy": "ஆரோக்கியமான பயிர் இலை",
+    },
+    "te": {
+        "late_blight": "ఆలస్యపు మాడు తెగులు (Late Blight)",
+        "early_blight_leaf_spot": "ముందుగా వచ్చే ఆకు మచ్చ / ఎర్లీ బ్లైట్",
+        "powdery_mildew": "బూడిద తెగులు (Powdery Mildew)",
+        "rust": "తుప్పు తెగులు (Fungal Rust)",
+        "bacterial": "బాక్టీరియా ఆకు ఎండు తెగులు",
+        "viral": "ఆకు ముడత / మొజాయిక్ వైరస్ తెగులు",
+        "spider_mite": "ఎర్ర నల్లి పురుగు బాధ",
+        "nutrient_deficiency": "నత్రజని / పొటాష్ పోషక లోపం",
+        "healthy": "ఆరోగ్యకరమైన పంట ఆకు",
+    },
+}
+
+STATUS_LABELS: Dict[str, Dict[str, str]] = {
+    "en": {"Low": "Low", "Optimal": "Optimal", "High": "High"},
+    "hi": {"Low": "कम", "Optimal": "संतुलित", "High": "अधिक"},
+    "kn": {"Low": "ಕಡಿಮೆ", "Optimal": "ಸಮತೋಲಿತ", "High": "ಹೆಚ್ಚು"},
+    "mr": {"Low": "कमी", "Optimal": "योग्य", "High": "जास्त"},
+    "ta": {"Low": "குறைவு", "Optimal": "சமநிலை", "High": "அதிகம்"},
+    "te": {"Low": "తక్కువ", "Optimal": "సమతుల్యం", "High": "ఎక్కువ"},
+}
+
+
+def get_localized_condition_name(proto_key: str, lang: str) -> Optional[str]:
+    table = CONDITION_NAMES.get(lang)
+    if table and proto_key in table:
+        return table[proto_key]
+    return CONDITION_NAMES["en"].get(proto_key)
+
+
+def get_localized_status_label(status_val: str, lang: str) -> str:
+    return STATUS_LABELS.get(lang, STATUS_LABELS["en"]).get(status_val, status_val)
+
+
 LOCALIZED_ARCHETYPES: Dict[str, Dict[str, Dict[str, Any]]] = {
     "kn": {
         "late_blight": {

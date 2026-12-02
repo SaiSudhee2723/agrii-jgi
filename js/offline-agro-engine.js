@@ -136,9 +136,18 @@
       const kVal = soil.potassium_ppm !== null && soil.potassium_ppm !== undefined ? Number(soil.potassium_ppm) : null;
       const phVal = soil.soil_ph !== null && soil.soil_ph !== undefined ? Number(soil.soil_ph) : null;
 
-      const nStr = nVal !== null ? `${nVal} kg/ha` : 'Not tested';
-      const pStr = pVal !== null ? `${pVal} kg/ha` : 'Not tested';
-      const kStr = kVal !== null ? `${kVal} kg/ha` : 'Not tested';
+      const NOT_TESTED_VAL = {
+        en: 'Not tested',
+        hi: 'जांच नहीं हुई',
+        kn: 'ಪರೀಕ್ಷಿಸಲಾಗಿಲ್ಲ',
+        mr: 'तपासणी नाही',
+        ta: 'சோதிக்கப்படவில்லை',
+        te: 'పరీక్షించలేదు'
+      }[lang] || 'Not tested';
+
+      const nStr = nVal !== null ? `${nVal} kg/ha` : NOT_TESTED_VAL;
+      const pStr = pVal !== null ? `${pVal} kg/ha` : NOT_TESTED_VAL;
+      const kStr = kVal !== null ? `${kVal} kg/ha` : NOT_TESTED_VAL;
       const phStr = phVal !== null ? `${phVal}` : (PH_NOT_TESTED[lang] || PH_NOT_TESTED.en);
 
       const hasAny = (kws) => kws.some((k) => q.includes(k));
@@ -193,12 +202,21 @@
           answer = `**${cropName} सीधा ऑफ़लाइन कृषि परामर्श:**\n\nआपके प्रश्न (*'${prompt}'*) व डेटा (**N=${nStr}, P=${pStr}, K=${kStr}, ${phStr}**) के आधार पर फसल की अवस्था के अनुरूप **Urea / DAP / MOP** और सिंचाई दें।`;
         }
       } else if (lang === 'mr') {
-        if (isYellow) {
-          answer = `**${cropName} पाने पिवळी पडणे उपाय:**\n\nनोंदीनुसार **N=${nStr}** आहे. खालच्या पानांसाठी **20–25 kg/acre Urea** द्या किंवा **0.5% Zinc Sulphate** फवारणी करा व पाणी साचू देऊ नका.`;
+        if (isGreet) {
+          answer = `नमस्कार! तुमच्या **${cropName}** पिकासाठी ऑफलाइन AI सल्ला तयार आहे (**N=${nStr}, P=${pStr}, K=${kStr}, ${phStr}**). पाने पिवळी पडणे, खत मात्रा किंवा फवारणीबद्दल विचारा.`;
+        } else if (isYellow) {
+          const nNote = (nVal !== null && nVal < 50)
+            ? `मातीत नत्र (**N = ${nStr}**) कमी असल्यामुळे खालची पाने पिवळी पडत आहेत.`
+            : `नत्र पातळी (**N = ${nStr}**) पुरेशी आहे; हे पिवळेपण **जस्त (Zinc)** कमतरता किंवा अति ओलाव्यामुळे असू शकते.`;
+          answer = `**${cropName} पाने पिवळी पडणे उपाय:**\n\n${nNote}\n\n• खालच्या पानांसाठी एकरी **20–25 kg Urea (युरिया)** किंवा **1% Urea (10 g/L)** फवारणी करा.\n• वरच्या पानांसाठी **0.5% Zinc Sulphate** फवारा व शेतात पाणी साचू देऊ नका.`;
         } else if (isWater) {
-          answer = `**${cropName} सिंचन अंदाज (FAO-56):**\n\nअंदाजे पाणी: **~${irrigCalc.waterPerAcreLiters.toLocaleString()} Liters/Acre**. सकाळी **5:30–8:30** किंवा संध्याकाळी **5:30** नंतर पाणी द्या.`;
+          answer = `**${cropName} ऑफलाइन सिंचन अंदाज (FAO-56):**\n\n• पाण्याची गरज: **~${irrigCalc.waterPerAcreLiters.toLocaleString()} Liters/Acre** (ETc: ${irrigCalc.evapotranspirationMmDay} mm/day).\n• सकाळी **5:30–8:30** किंवा संध्याकाळी **5:30** नंतर पाणी द्या.`;
+        } else if (isPest) {
+          answer = `**${cropName} एकात्मिक कीड व रोग नियंत्रण (IPM):**\n\n• एकरी **8–10 पिवळे चिकट सापळे** लावा.\n• **Neem Oil / NSKE 5% (3–4 ml/L पाणी)** फवारणी करा व संध्याकाळी पाणी देणे टाळा.`;
+        } else if (isFert) {
+          answer = `**${cropName} संतुलित खत मात्रा (NPK):**\n\n• सध्याची पातळी: **N=${nStr}, P=${pStr}, K=${kStr} (${phStr})**.\n• **Urea** 3 हप्त्यांत (50% पेरणी, 25% फुटवे, 25% फुलोरा) आणि **DAP / MOP** मुळांजवळ द्या.`;
         } else {
-          answer = `**${cropName} ऑफलाइन सल्ला:**\n\nतुमच्या नोंदी (**N=${nStr}, P=${pStr}, K=${kStr}, ${phStr}**) नुसार पिकाच्या अवस्थेप्रमाणे **Urea / DAP / MOP** खते व सिंचन नियोजन करा.`;
+          answer = `**${cropName} ऑफलाइन कृषी सल्ला:**\n\nतुमचा प्रश्न (*'${prompt}'*) व नोंदी (**N=${nStr}, P=${pStr}, K=${kStr}, ${phStr}**) नुसार पिकाच्या अवस्थेप्रमाणे **Urea / DAP / MOP** खत मात्रा व सिंचन नियोजन करा.`;
         }
       } else if (lang === 'ta') {
         if (isYellow) {
@@ -261,16 +279,39 @@
       const q = (question || '').toLowerCase();
       const hasDiseaseCues = /(spot|blight|mold|rust|mildew|curl|mosaic|rot|mite|fung|bact|ವೈರಸ್|ಚುಕ್ಕೆ|धब्बा|झुलसा|फफूंद|रोग|डाग|புள்ளி|మచ్చ)/i.test(q);
 
-      let conditionName = `${cropName} Fungal Leaf Spot / Blight (Offline Screen)`;
-      let statusCat = 'Infected';
-      let pathogenCause = 'Alternaria / Fungal Leaf Spot (Offline Symptom Heuristic)';
-      if (!hasDiseaseCues && (lowN || lowK)) {
-        conditionName = lowN ? 'Nitrogen Deficiency Chlorosis (Offline Screen)' : 'Potassium Marginal Scorch (Offline Screen)';
-        statusCat = 'Deficiency';
-        pathogenCause = 'Nutrient Deficiency (ICAR Cross-Check)';
-      }
+      const isDef = !hasDiseaseCues && (lowN || lowK);
+      const statusCat = isDef ? 'Deficiency' : 'Infected';
 
-      const wNote = (temp !== null && hum !== null) ? `${temp}°C, ${hum}% RH` : 'Local Field Conditions';
+      const condByLang = isDef
+        ? {
+            hi: lowN ? 'नाइट्रोजन की कमी से पीलापन (ऑफ़लाइन जांच)' : 'पोटाश की कमी से पत्ती झुलसन (ऑफ़लाइन जांच)',
+            kn: lowN ? 'ಸಾರಜನಕ ಕೊರತೆ ಹಳದಿ ರೋಗ (ಆಫ್‌ಲೈನ್ ತಪಾಸಣೆ)' : 'ಪೊಟ್ಯಾಷ್ ಕೊರತೆ ಎಲೆ ಸುಡುವಿಕೆ (ಆಫ್‌ಲೈನ್ ತಪಾಸಣೆ)',
+            mr: lowN ? 'नत्र कमतरता पिवळेपणा (ऑफलाइन तपासणी)' : 'पालाश कमतरता करपा (ऑफलाइन तपासणी)',
+            en: lowN ? 'Nitrogen Deficiency Chlorosis (Offline Screen)' : 'Potassium Marginal Scorch (Offline Screen)'
+          }
+        : {
+            hi: `${cropName} — फफूंद पत्ती धब्बा / झुलसा (ऑफ़लाइन जांच)`,
+            kn: `${cropName} — ಶಿಲೀಂಧ್ರ ಎಲೆ ಚುಕ್ಕೆ / ಅಂಗಮಾರಿ (ಆಫ್‌ಲೈನ್ ತಪಾಸಣೆ)`,
+            mr: `${cropName} — बुरशीजन्य ठिपके / करपा (ऑफलाइन तपासणी)`,
+            en: `${cropName} Fungal Leaf Spot / Blight (Offline Screen)`
+          };
+
+      const causeByLang = isDef
+        ? {
+            hi: 'पोषक तत्वों की कमी (ICAR क्रॉस-चेक)',
+            kn: 'ಪೋಷಕಾಂಶ ಕೊರತೆ (ICAR ಕ್ರಾಸ್-ಚೆಕ್)',
+            mr: 'अन्नद्रव्य कमतरता (ICAR तपासणी)',
+            en: 'Nutrient Deficiency (ICAR Cross-Check)'
+          }
+        : {
+            hi: 'फफूंद संक्रमण (Alternaria / पत्ती धब्बा)',
+            kn: 'ಶಿಲೀಂಧ್ರ ಸೋಂಕು (Alternaria / ಎಲೆ ಚುಕ್ಕೆ)',
+            mr: 'बुरशीजन्य संसर्ग (Alternaria / पानांवरील ठिपके)',
+            en: 'Alternaria / Fungal Leaf Spot (Offline Symptom Heuristic)'
+          };
+
+      const wLocFallback = { hi: 'स्थानीय खेत स्थिति', kn: 'ಸ್ಥಳೀಯ ಜಮೀನು ಸ್ಥಿತಿ', mr: 'स्थानिक शेत स्थिती', en: 'Local Field Conditions' }[lang] || 'Local Field Conditions';
+      const wNote = (temp !== null && hum !== null) ? `${temp}°C, ${hum}% RH` : wLocFallback;
       const whyMap = {
         kn: `ಪ್ರಸ್ತುತ ಹವಾಮಾನ (${wNote}) ಹಾಗೂ ಎಲೆ ಬಣ್ಣ/NPK ಮಾದರಿಯ ಆಧಾರದ ಆಫ್‌ಲೈನ್ ರೋಗ ಪರೀಕ್ಷೆ.`,
         hi: `वर्तमान मौसम (${wNote}) और पत्ती लक्षण/NPK पैटर्न पर आधारित ऑफलाइन रोग जांच।`,
@@ -280,52 +321,104 @@
         en: `Offline visual color & symptom analysis correlated with ${wNote} and ICAR nutrient thresholds.`
       };
 
+      const obsMap = {
+        hi: `${cropName} की पत्ती पर ${wNote} मौसम व पोषक संतुलन के साथ ऑफलाइन दृश्य जांच की गई।`,
+        kn: `${cropName} ಎಲೆಯ ಬಣ್ಣ ಮತ್ತು ${wNote} ಹವಾಮಾನದೊಂದಿಗೆ ಆಫ್‌ಲೈನ್ ರೋಗ ತಪಾಸಣೆ ಮಾಡಲಾಗಿದೆ.`,
+        mr: `${cropName} पानाची लक्षणे व ${wNote} हवामानानुसार ऑफलाइन दृश्य तपासणी केली आहे.`,
+        en: `Offline leaf visual screening in ${cropName} (${wNote}) correlated with nutrient balance.`
+      };
+
+      const stTextMap = {
+        hi: { Low: 'कम', Optimal: 'संतुलित', High: 'अधिक' },
+        kn: { Low: 'ಕಡಿಮೆ', Optimal: 'ಸಮತೋಲಿತ', High: 'ಹೆಚ್ಚು' },
+        mr: { Low: 'कमी', Optimal: 'योग्य', High: 'जास्त' },
+        en: { Low: 'Low', Optimal: 'Optimal', High: 'High' }
+      }[lang] || { Low: 'Low', Optimal: 'Optimal', High: 'High' };
+
       const chips = [cropName];
       if (temp !== null) chips.push(`${temp}°C`);
       if (hum !== null) chips.push(`${hum}% RH`);
-      if (npkRes) chips.push(`N:${npkRes.nitrogen} (${npkRes.status?.N || 'OK'})`);
+      if (npkRes) chips.push(`N:${npkRes.nitrogen} (${stTextMap[npkRes.status?.N] || npkRes.status?.N || 'OK'})`);
 
-      const solObj = {
-        immediate_field_action: [
-          'Prune severely spotted lower leaves cleanly and burn/bury outside the plot; switch overhead watering to morning root irrigation.'
-        ],
-        organic_cultural: [
-          'Spray Trichoderma viride @ 5 g/L (75 g per 15L pump) or cold-pressed Neem Oil 1500 ppm @ 3–5 ml/L (45–75 ml per 15L pump).'
-        ],
-        chemical_targeted: statusCat === 'Deficiency'
-          ? ['Spray 1% foliar Urea @ 10 g/L (150 g per 15L pump) or NPK 19:19:19 @ 5 g/L (75 g per 15L pump); repeat after 10 days.']
-          : ['Mancozeb 75% WP @ 2.5 g/L (37.5 g per 15L pump) OR Azoxystrobin 23% SC @ 1.0 ml/L (15 ml per 15L pump); repeat every 7–10 days.'],
-        spray_notes: 'Apply thoroughly to upper and lower foliage every 7–10 days.'
+      const solByLang = {
+        hi: {
+          immediate_field_action: ['अधिक धब्बे वाली निचली पत्तियां हटाकर खेत से बाहर नष्ट करें; सुबह जड़ों में सिंचाई करें।'],
+          organic_cultural: ['Trichoderma viride @ 5 g/L (15L पंप में 75 g) या Neem Oil 1500 ppm @ 3–5 ml/L (45–75 ml/15L पंप) का छिड़काव करें।'],
+          chemical_targeted: isDef
+            ? ['1% Urea @ 10 g/L (150 g/15L पंप) या NPK 19:19:19 @ 5 g/L (75 g/15L पंप) का पत्तियों पर छिड़काव 10 दिन अंतराल पर करें।']
+            : ['Mancozeb 75% WP @ 2.5 g/L (37.5 g/15L पंप) या Azoxystrobin 23% SC @ 1.0 ml/L (15 ml/15L पंप); हर 7–10 दिन पर दोहराएं।'],
+          spray_notes: 'पत्तियों के दोनों तरफ 7–10 दिन के अंतराल पर अच्छी तरह छिड़काव करें।'
+        },
+        kn: {
+          immediate_field_action: ['ಹೆಚ್ಚು ಮಚ್ಚೆಯುಳ್ಳ ಕೆಳಗಿನ ಎಲೆಗಳನ್ನು ಕಿತ್ತು ಹೊಲದಿಂದ ಹೊರಗೆ ನಾಶಪಡಿಸಿ; ಬೆಳಿಗ್ಗೆ ಬೇರಿಗೆ ನೀರು ಕೊಡಿ.'],
+          organic_cultural: ['Trichoderma viride @ 5 g/L (15L ಪಂಪ್‌ಗೆ 75 g) ಅಥವಾ Neem Oil 1500 ppm @ 3–5 ml/L (45–75 ml/15L ಪಂಪ್) ಸಿಂಪಡಿಸಿ.'],
+          chemical_targeted: isDef
+            ? ['1% Urea @ 10 g/L (150 g/15L ಪಂಪ್) ಅಥವಾ NPK 19:19:19 @ 5 g/L (75 g/15L ಪಂಪ್) 10 ದಿನದ ಅಂತರದಲ್ಲಿ ಸಿಂಪಡಿಸಿ.']
+            : ['Mancozeb 75% WP @ 2.5 g/L (37.5 g/15L ಪಂಪ್) ಅಥವಾ Azoxystrobin 23% SC @ 1.0 ml/L (15 ml/15L ಪಂಪ್); 7–10 ದಿನಕ್ಕೊಮ್ಮೆ ಸಿಂಪಡಿಸಿ.'],
+          spray_notes: 'ಎಲೆಯ ಮೇಲ್ಭಾಗ ಮತ್ತು ಕೆಳಭಾಗಕ್ಕೂ 7–10 ದಿನಗಳಿಗೊಮ್ಮೆ ಸಮನಾಗಿ ಸಿಂಪಡಿಸಿ.'
+        },
+        mr: {
+          immediate_field_action: ['जास्त डाग असलेली खालची पाने काढून शेताबाहेर नष्ट करा; सकाळी मुळांना पाणी द्या.'],
+          organic_cultural: ['Trichoderma viride @ 5 g/L (15L पंप 75 g) किंवा Neem Oil 1500 ppm @ 3–5 ml/L (45–75 ml/15L पंप) फवारणी करा.'],
+          chemical_targeted: isDef
+            ? ['1% Urea @ 10 g/L (150 g/15L पंप) किंवा NPK 19:19:19 @ 5 g/L (75 g/15L पंप) 10 दिवसांच्या अंतराने फवारा.']
+            : ['Mancozeb 75% WP @ 2.5 g/L (37.5 g/15L पंप) किंवा Azoxystrobin 23% SC @ 1.0 ml/L (15 ml/15L पंप); दर 7–10 दिवसांनी फवारा.'],
+          spray_notes: 'पानांच्या दोन्ही बाजूंनी दर 7–10 दिवसांनी समप्रमाणात फवारणी करा.'
+        },
+        en: {
+          immediate_field_action: ['Prune severely spotted lower leaves cleanly and burn/bury outside the plot; switch overhead watering to morning root irrigation.'],
+          organic_cultural: ['Spray Trichoderma viride @ 5 g/L (75 g per 15L pump) or cold-pressed Neem Oil 1500 ppm @ 3–5 ml/L (45–75 ml per 15L pump).'],
+          chemical_targeted: isDef
+            ? ['Spray 1% foliar Urea @ 10 g/L (150 g per 15L pump) or NPK 19:19:19 @ 5 g/L (75 g per 15L pump); repeat after 10 days.']
+            : ['Mancozeb 75% WP @ 2.5 g/L (37.5 g per 15L pump) OR Azoxystrobin 23% SC @ 1.0 ml/L (15 ml per 15L pump); repeat every 7–10 days.'],
+          spray_notes: 'Apply thoroughly to upper and lower foliage every 7–10 days.'
+        }
       };
 
+      const prevByLang = {
+        hi: ['खेत में जल निकासी साफ रखें, सुबह सिंचाई करें और मेड़ों के खरपतवार हटाएं।'],
+        kn: ['ಹೊಲದಲ್ಲಿ ನೀರು ಬಸಿದುಹೋಗುವಂತೆ ನೋಡಿಕೊಳ್ಳಿ, ಬೆಳಿಗ್ಗೆ ನೀರಾವರಿ ನೀಡಿ ಮತ್ತು ಬದುಗಳ ಕಳೆ ತೆಗೆಯಿರಿ.'],
+        mr: ['शेतात पाण्याचा निचरा नीट ठेवा, सकाळी पाणी द्या आणि बांधावरील तण स्वच्छ ठेवा.'],
+        en: ['Maintain field drainage, morning drip irrigation, and clean weed-free field bunds.']
+      };
+
+      const npkNoteByLang = npkRes ? {
+        hi: `ऑफ़लाइन NPK जांच: N=${npkRes.nitrogen} (${stTextMap[npkRes.status?.N] || npkRes.status?.N}), K=${npkRes.potassium} (${stTextMap[npkRes.status?.K] || npkRes.status?.K}) kg/ha।`,
+        kn: `ಆಫ್‌ಲೈನ್ NPK ತಪಾಸಣೆ: N=${npkRes.nitrogen} (${stTextMap[npkRes.status?.N] || npkRes.status?.N}), K=${npkRes.potassium} (${stTextMap[npkRes.status?.K] || npkRes.status?.K}) kg/ha.`,
+        mr: `ऑफलाइन NPK तपासणी: N=${npkRes.nitrogen} (${stTextMap[npkRes.status?.N] || npkRes.status?.N}), K=${npkRes.potassium} (${stTextMap[npkRes.status?.K] || npkRes.status?.K}) kg/ha.`,
+        en: `Offline NPK Cross-Check: N=${npkRes.nitrogen} (${npkRes.status?.N}), K=${npkRes.potassium} (${npkRes.status?.K}) kg/ha.`
+      } : null;
+
+      const solObj = solByLang[lang] || solByLang.en;
+      const condNameOut = condByLang[lang] || condByLang.en;
+      const causeOut = causeByLang[lang] || causeByLang.en;
+
       return {
-        disease_name: conditionName,
-        condition_name: conditionName,
-        pathogen_type: pathogenCause,
-        pathogen_or_cause: pathogenCause,
-        observed_symptoms: `Offline leaf visual screening in ${cropName} (${wNote}) correlated with nutrient balance.`,
+        disease_name: condNameOut,
+        condition_name: condNameOut,
+        pathogen_type: causeOut,
+        pathogen_or_cause: causeOut,
+        observed_symptoms: obsMap[lang] || obsMap.en,
         status_category: statusCat,
         confidence: 0.72,
         low_confidence: false,
         why_infected: whyMap[lang] || whyMap.en,
         immediate_solution: solObj,
         solution_to_fix: solObj,
-        prevention: [
-          'Maintain field drainage, morning drip irrigation, and clean weed-free field bunds.'
-        ],
+        prevention: prevByLang[lang] || prevByLang.en,
         npk_crosscheck: npkRes ? {
           nitrogen: npkRes.nitrogen,
           phosphorus: npkRes.phosphorus,
           potassium: npkRes.potassium,
           status: npkRes.status,
           deficiency_suspected: Boolean(lowN || lowK),
-          note: `Offline NPK Cross-Check: N=${npkRes.nitrogen} (${npkRes.status?.N}), K=${npkRes.potassium} (${npkRes.status?.K}) kg/ha.`
+          note: (npkNoteByLang[lang] || npkNoteByLang.en)
         } : null,
         farm_context_chips: chips,
         detected_language: lang,
-        language_name: lang.toUpperCase(),
+        language_name: (window.GeosenseI18n && window.GeosenseI18n.getLanguageInfo) ? window.GeosenseI18n.getLanguageInfo(lang).name : lang.toUpperCase(),
         model_source: 'Offline Color-Constancy + ICAR Rules',
-        inference_engine: `${this.engineName} (Disease Fallback)`,
+        inference_engine: `${this.engineName} (${lang.toUpperCase()})`,
         scientific_disclaimer: DISCLAIMERS[lang] || DISCLAIMERS.en
       };
     }

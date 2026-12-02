@@ -449,8 +449,9 @@
      * In-browser color-constancy NPK estimator fallback when offline mode is active
      * or the FastAPI ONNX backend is unreachable.
      */
-    async estimateNpkOffline(imageBlobOrFile) {
+    async estimateNpkOffline(imageBlobOrFile, options = {}) {
       if (!imageBlobOrFile) throw new Error('No image provided for offline NPK estimation.');
+      const lang = (options.lang || (window.GeosenseI18n ? window.GeosenseI18n.getLanguage() : 'en') || 'en').toLowerCase();
 
       const img = await new Promise((resolve, reject) => {
         const imageEl = new Image();
@@ -482,7 +483,6 @@
       const bMean = bSum / pxCount;
       const grayMean = (rMean + gMean + bMean) / 3 || 1;
 
-      // Gray-World color-balanced normalized channels
       const rBal = Math.min(255, rMean * Math.min(1.35, Math.max(0.75, grayMean / (rMean || 1))));
       const gBal = Math.min(255, gMean * Math.min(1.35, Math.max(0.75, grayMean / (gMean || 1))));
       const bBal = Math.min(255, bMean * Math.min(1.35, Math.max(0.75, grayMean / (bMean || 1))));
@@ -499,18 +499,56 @@
         K: classify(potassium, 120, 280)
       };
 
+      const stMap = {
+        en: { Low: 'Low', Optimal: 'Optimal', High: 'High' },
+        hi: { Low: 'कम', Optimal: 'संतुलित', High: 'अधिक' },
+        kn: { Low: 'ಕಡಿಮೆ', Optimal: 'ಸಮತೋಲಿತ', High: 'ಹೆಚ್ಚು' },
+        mr: { Low: 'कमी', Optimal: 'योग्य', High: 'जास्त' }
+      }[lang] || { Low: 'Low', Optimal: 'Optimal', High: 'High' };
+
+      const status_localized = {
+        N: stMap[status.N] || status.N,
+        P: stMap[status.P] || status.P,
+        K: stMap[status.K] || status.K
+      };
+
+      const recsByLang = {
+        hi: [
+          `ऑफ़लाइन NPK अनुमान: N=${nitrogen} (${status_localized.N}), P=${phosphorus} (${status_localized.P}), K=${potassium} (${status_localized.K}) kg/ha।`,
+          'पूर्ण ONNX मॉडल विश्लेषण हेतु FastAPI सर्वर से जुड़ें और बड़ी खुराक से पहले KVK लैब जांच कराएं।'
+        ],
+        kn: [
+          `ಆಫ್‌ಲೈನ್ NPK ಅಂದಾಜು: N=${nitrogen} (${status_localized.N}), P=${phosphorus} (${status_localized.P}), K=${potassium} (${status_localized.K}) kg/ha.`,
+          'ಸಂಪೂರ್ಣ ONNX ಮಾದರಿ ವಿಶ್ಲೇಷಣೆಗಾಗಿ ಬ್ಯಾಕೆಂಡ್‌ಗೆ ಸಂಪರ್ಕಿಸಿ ಮತ್ತು KVK ಪ್ರಯೋಗಾಲಯದಲ್ಲಿ ದೃಢೀಕರಿಸಿ.'
+        ],
+        mr: [
+          `ऑफलाइन NPK अंदाज: N=${nitrogen} (${status_localized.N}), P=${phosphorus} (${status_localized.P}), K=${potassium} (${status_localized.K}) kg/ha.`,
+          'संपूर्ण ONNX तपासणीसाठी सर्व्हरशी जोडा आणि खत वापरण्यापूर्वी KVK प्रयोगशाळेत खात्री करा.'
+        ],
+        en: [
+          `Offline N=${nitrogen} (${status.N}), P=${phosphorus} (${status.P}), K=${potassium} (${status.K}) kg/ha.`,
+          'Reconnect to FastAPI backend for full real-dataset MobileNetV3 + HSV/LAB ONNX inference, and confirm via certified KVK lab assay.'
+        ]
+      };
+
+      const discByLang = {
+        hi: 'ऑफ़लाइन अनुमान: बिना नेटवर्क के ब्राउज़र में ग्रे-वर्ल्ड रंग-संतुलन विधि से गणना की गई।',
+        kn: 'ಆಫ್‌ಲೈನ್ ಅಂದಾಜು: ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವಿಲ್ಲದೆ ಬ್ರೌಸರ್‌ನಲ್ಲಿಯೇ ಬಣ್ಣ-ಸಮತೋಲನ ವಿಧಾನದಿಂದ ಲೆಕ್ಕಾಚಾರ ಮಾಡಲಾಗಿದೆ.',
+        mr: 'ऑफलाइन अंदाज: इंटरनेटशिवाय ब्राउझरमध्ये रंग-समतोल पद्धतीने गणना केली आहे.',
+        en: 'OFFLINE ESTIMATE: Computed in-browser using Gray-World color-constancy fallback with zero network requests.'
+      };
+
       return {
         nitrogen,
         phosphorus,
         potassium,
         status,
+        status_localized,
+        detected_language: lang,
         model_source: 'offline_heuristic',
         inference_engine: 'Offline Color-Constancy Heuristic (ICAR Scale)',
-        recommendations: [
-          `Offline N=${nitrogen} (${status.N}), P=${phosphorus} (${status.P}), K=${potassium} (${status.K}) kg/ha.`,
-          'Reconnect to FastAPI backend for full real-dataset MobileNetV3 + HSV/LAB ONNX inference, and confirm via certified KVK lab assay.'
-        ],
-        scientific_disclaimer: 'OFFLINE ESTIMATE: Computed in-browser using Gray-World color-constancy fallback with zero network requests.'
+        recommendations: recsByLang[lang] || recsByLang.en,
+        scientific_disclaimer: discByLang[lang] || discByLang.en
       };
     }
 
@@ -519,17 +557,69 @@
      */
     async diagnoseDisease(imageBlobOrFile, options = {}) {
       if (!imageBlobOrFile) throw new Error('No leaf or crop image provided.');
+      const activeLang = options.lang || (window.GeosenseI18n ? window.GeosenseI18n.getLanguage() : 'en') || 'en';
       if (this.mode !== 'offline' && window.GeosenseApi && window.GeosenseApi.diagnoseCropDisease) {
         try {
-          return await window.GeosenseApi.diagnoseCropDisease(imageBlobOrFile, options);
+          return await window.GeosenseApi.diagnoseCropDisease(imageBlobOrFile, { ...options, lang: activeLang });
         } catch (err) {
-          console.warn('[AiClient] Cloud diagnose-disease failed, switching to offline fallback:', err.message);
+          const msg = String((err && err.message) || '');
+          const isDomainRejection =
+            (err && (err.status === 400 || err.status === 422 || err.status === 413)) ||
+            /invalid photo|non-agricultural|human face|no plant|not agricultural|corrupted|too small|blank/i.test(msg);
+          if (isDomainRejection) {
+            throw err;
+          }
+          console.warn('[AiClient] Cloud diagnose-disease failed, switching to offline fallback:', msg);
+        }
+      }
+
+      // Offline / network-down browser-side plant foliage check
+      try {
+        const imgUrl = URL.createObjectURL(imageBlobOrFile);
+        const plantRatio = await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const cvs = document.createElement('canvas');
+              cvs.width = 96;
+              cvs.height = 96;
+              const ctx = cvs.getContext('2d');
+              ctx.drawImage(img, 0, 0, 96, 96);
+              const d = ctx.getImageData(0, 0, 96, 96).data;
+              let plantPx = 0;
+              const totalPx = 96 * 96;
+              for (let i = 0; i < d.length; i += 4) {
+                const r = d[i], g = d[i + 1], b = d[i + 2];
+                // Green or chlorotic yellow-green leaf pixel
+                if ((g > r + 10 && g > b + 10 && g > 40) || (r > 110 && g > 105 && b < 95 && Math.abs(r - g) < 55)) {
+                  plantPx++;
+                }
+              }
+              resolve(plantPx / totalPx);
+            } catch (_) {
+              resolve(1);
+            } finally {
+              URL.revokeObjectURL(imgUrl);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(imgUrl);
+            resolve(1);
+          };
+          img.src = imgUrl;
+        });
+        if (plantRatio < 0.02) {
+          throw new Error('Invalid photo: no plant foliage or crop leaf detected. Please capture or upload a clear photo of an agricultural plant, crop, or leaf.');
+        }
+      } catch (offlineErr) {
+        if (offlineErr && /invalid photo/i.test(offlineErr.message || '')) {
+          throw offlineErr;
         }
       }
 
       let npkRes = null;
       try {
-        npkRes = await this.estimateNpkOffline(imageBlobOrFile);
+        npkRes = await this.estimateNpkOffline(imageBlobOrFile, { lang: activeLang });
       } catch (_) {}
 
       if (window.OfflineAgroEngine && window.OfflineAgroEngine.diagnoseDiseaseOffline) {
@@ -537,7 +627,7 @@
           options.question || '',
           npkRes,
           {
-            language: options.lang || 'en',
+            language: activeLang,
             crop: options.crop ? { primary_recommendation: options.crop } : undefined,
             weather: options.weather
           }

@@ -28,6 +28,19 @@ def init_local_database():
     cursor = conn.cursor()
 
     cursor.executescript("""
+    CREATE TABLE IF NOT EXISTS local_auth_users (
+        id TEXT PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        full_name TEXT NOT NULL,
+        phone TEXT,
+        region TEXT DEFAULT 'Punjab',
+        role TEXT NOT NULL DEFAULT 'farmer',
+        auth_provider TEXT NOT NULL DEFAULT 'local',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS profiles (
         id TEXT PRIMARY KEY,
         full_name TEXT NOT NULL,
@@ -37,6 +50,7 @@ def init_local_database():
         role TEXT NOT NULL DEFAULT 'farmer',
         region TEXT DEFAULT 'Punjab',
         preferred_language TEXT DEFAULT 'en',
+        auth_provider TEXT NOT NULL DEFAULT 'local',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     );
@@ -103,11 +117,15 @@ def init_local_database():
     CREATE TABLE IF NOT EXISTS community_posts (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
+        author_id TEXT,
         author_name TEXT NOT NULL,
+        author_email TEXT,
+        author_location TEXT,
         author_avatar TEXT,
         title TEXT NOT NULL,
+        body TEXT,
         content TEXT NOT NULL,
-        category TEXT NOT NULL DEFAULT 'general',
+        category TEXT NOT NULL DEFAULT 'soil_health',
         image_url TEXT,
         likes_count INTEGER NOT NULL DEFAULT 0,
         comments_count INTEGER NOT NULL DEFAULT 0,
@@ -115,12 +133,22 @@ def init_local_database():
         updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS community_likes (
+        id TEXT PRIMARY KEY,
+        post_id TEXT NOT NULL,
+        user_identifier TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(post_id, user_identifier)
+    );
+
     CREATE TABLE IF NOT EXISTS community_comments (
         id TEXT PRIMARY KEY,
         post_id TEXT NOT NULL,
         user_id TEXT NOT NULL,
         author_name TEXT NOT NULL,
+        author_email TEXT,
         author_avatar TEXT,
+        body TEXT,
         content TEXT NOT NULL,
         created_at TEXT NOT NULL
     );
@@ -145,6 +173,16 @@ def init_local_database():
         updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS mandi_cache (
+        cache_key TEXT PRIMARY KEY,
+        state TEXT NOT NULL,
+        district TEXT NOT NULL,
+        commodity TEXT NOT NULL,
+        source_status TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        fetched_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS disease_scans (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -158,7 +196,52 @@ def init_local_database():
         detected_language TEXT NOT NULL DEFAULT 'en',
         created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS farmer_profiles (
+        user_identifier TEXT PRIMARY KEY,
+        full_name TEXT NOT NULL,
+        mobile_number TEXT,
+        place_village TEXT,
+        district TEXT,
+        state TEXT,
+        latitude REAL,
+        longitude REAL,
+        farm_area_acres REAL DEFAULT 0.0,
+        soil_type TEXT,
+        primary_crop TEXT,
+        irrigation_type TEXT,
+        role TEXT DEFAULT 'farmer',
+        preferred_lang TEXT DEFAULT 'en',
+        profile_completed INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+    );
     """)
+
+    # Migrate existing geosense_local.db tables safely if auth_provider column was absent
+    for tbl in ("local_auth_users", "profiles"):
+        try:
+            cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local'")
+        except sqlite3.OperationalError:
+            pass
+
+    for alter_sql in (
+        "ALTER TABLE farmer_profiles ADD COLUMN role TEXT DEFAULT 'farmer'",
+        "ALTER TABLE community_posts ADD COLUMN author_id TEXT",
+        "ALTER TABLE community_posts ADD COLUMN author_email TEXT",
+        "ALTER TABLE community_posts ADD COLUMN author_location TEXT",
+        "ALTER TABLE community_posts ADD COLUMN body TEXT",
+        "ALTER TABLE community_comments ADD COLUMN author_email TEXT",
+        "ALTER TABLE community_comments ADD COLUMN body TEXT",
+    ):
+        try:
+            cursor.execute(alter_sql)
+        except sqlite3.OperationalError:
+            pass
+
+    try:
+        cursor.execute("DELETE FROM community_posts WHERE author_name = 'Balwinder Singh'")
+    except sqlite3.OperationalError:
+        pass
 
     conn.commit()
     conn.close()

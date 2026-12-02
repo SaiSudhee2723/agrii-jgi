@@ -12,6 +12,21 @@ class UserLoginRequest(BaseModel):
     email: EmailStr
     password: str
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class GoogleIdTokenRequest(BaseModel):
+    credential: str = Field(..., min_length=10)
+    region: Optional[str] = "Punjab"
+
+
+class GoogleLocalLoginRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(..., min_length=1, max_length=120)
+    region: Optional[str] = "Punjab"
+    avatar_url: Optional[str] = None
+
 class ProfileResponse(BaseModel):
     id: str
     full_name: str

@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 from pydantic import BaseModel, Field
 
 class ImageQualityMetrics(BaseModel):
@@ -19,15 +19,20 @@ class SoilColorAnalysis(BaseModel):
 
 class SoilAnalysisReport(BaseModel):
     id: Optional[str] = None
+    is_soil: bool = True
+    status: str = "passed"
     quality_status: str  # 'passed', 'suboptimal', 'rejected'
-    quality_metrics: ImageQualityMetrics
-    color_analysis: SoilColorAnalysis
-    nitrogen_level: str = "Laboratory Test Required"
-    phosphorus_level: str = "Laboratory Test Required"
-    potassium_level: str = "Laboratory Test Required"
+    detected_subject: Optional[str] = None
+    reason: Optional[str] = None
+    detected_language: str = "en"
+    quality_metrics: Optional[ImageQualityMetrics] = None
+    color_analysis: Optional[SoilColorAnalysis] = None
+    nitrogen_level: Optional[str] = "Laboratory Test Required"
+    phosphorus_level: Optional[str] = "Laboratory Test Required"
+    potassium_level: Optional[str] = "Laboratory Test Required"
     scientific_disclaimer: str
     lab_test_recommended: bool = True
-    recommendations: List[str]
+    recommendations: List[str] = []
     raw_details: Dict[str, Any] = {}
     created_at: Optional[str] = None
 
@@ -38,10 +43,15 @@ class NPKStatusMap(BaseModel):
 
 
 class NPKPredictionResponse(BaseModel):
-    nitrogen: float
-    phosphorus: float
-    potassium: float
-    status: NPKStatusMap
+    is_soil: bool = True
+    nitrogen: Optional[float] = None
+    phosphorus: Optional[float] = None
+    potassium: Optional[float] = None
+    status: Union[NPKStatusMap, str] = "rejected"
+    detected_subject: Optional[str] = None
+    reason: Optional[str] = None
+    status_localized: Optional[Dict[str, str]] = None
+    detected_language: str = "en"
     id: Optional[str] = None
     model_source: str = "real_dataset"
     inference_engine: str = "ONNX Runtime (npk_model.onnx)"

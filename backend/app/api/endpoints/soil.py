@@ -3,7 +3,7 @@ import uuid
 import json
 from datetime import datetime
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, UploadFile, File, Request, HTTPException, status, Depends
+from fastapi import APIRouter, UploadFile, File, Form, Request, HTTPException, status, Depends
 from app.schemas.soil import (
     SoilAnalysisReport,
     ManualSoilTestCreate,
@@ -12,6 +12,7 @@ from app.schemas.soil import (
 )
 from app.services.soil_service import SoilAnalysisService
 from app.services.npk_inference_service import NPKInferenceService
+from app.services.soil_validator import validate_soil_image
 from app.core.security import get_current_user_optional, get_current_user_required
 from app.core.supabase import get_supabase_client
 from app.core.database import get_sqlite_conn
@@ -25,13 +26,15 @@ MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB
 @router.post("/analyze", response_model=SoilAnalysisReport, summary="Analyze soil image for physical attributes & quality checks")
 async def analyze_soil_image(
     file: UploadFile = File(..., description="Soil image captured from mobile camera or gallery upload"),
+    lang: Optional[str] = Form("en"),
+    language: Optional[str] = Form(None),
     current_user: Optional[Dict[str, Any]] = Depends(get_current_user_optional)
 ):
     """
     Module 1: Optical Soil Image Quality & Physical Evaluation.
-    Standard RGB cameras cannot directly read chemical NPK.
-    Measures observable physical metrics (texture, hue, moisture state, sharpness, lighting).
+    Runs Two-Stage Soil-Only Domain Gatekeeper before physical evaluation.
     """
+    eff_lang = (language or lang or "en").strip().lower()
     if file.content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -52,8 +55,34 @@ async def analyze_soil_image(
             detail="Image size exceeds the 15 MB limit."
         )
 
+    # Two-Stage Soil-Only Domain Gatekeeper
+    gate = validate_soil_image(contents, lang=eff_lang)
+    if not gate["is_soil"]:
+        return SoilAnalysisReport(
+            is_soil=False,
+            status="rejected",
+            quality_status="rejected",
+            detected_subject=gate["detected_subject"],
+            reason=gate["reason"],
+            detected_language=eff_lang if eff_lang in ("en", "hi", "kn", "mr") else "en",
+            quality_metrics=None,
+            color_analysis=None,
+            nitrogen_level=None,
+            phosphorus_level=None,
+            potassium_level=None,
+            scientific_disclaimer=gate["reason"],
+            lab_test_recommended=True,
+            recommendations=[],
+            raw_details={"gatekeeper": gate},
+            created_at=datetime.utcnow().isoformat() + "Z",
+        )
+
     try:
         report = SoilAnalysisService.evaluate_image_bytes(contents)
+        report.is_soil = True
+        report.status = report.quality_status
+        report.detected_language = eff_lang if eff_lang in ("en", "hi", "kn", "mr") else "en"
+        report.raw_details["gatekeeper"] = gate
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(ve))
     except Exception as e:
@@ -123,15 +152,18 @@ async def analyze_soil_image(
 async def predict_soil_npk(
     request: Request,
     file: Optional[UploadFile] = File(None, description="Captured or uploaded soil/leaf image"),
+    lang: Optional[str] = Form("en"),
+    language: Optional[str] = Form(None),
     current_user: Optional[Dict[str, Any]] = Depends(get_current_user_optional)
 ):
     """
     Module 1 Vision NPK Inference Endpoint:
-    Accepts either multipart image UploadFile (`file`) or JSON `{ "image_base64": "..." }`
+    Accepts either multipart image UploadFile (`file`) or JSON `{ "image_base64": "...", "lang": "hi" }`
     from camera-service.js, runs OpenCV Gray-World/LAB preprocessing + npk_model.onnx inference,
-    persists the scan into geosense_local.db, and returns predicted N, P, K values + statuses.
+    persists the scan into geosense_local.db, and returns localized N, P, K values + recommendations.
     """
     contents: Optional[bytes] = None
+    eff_lang = (language or lang or "en").strip().lower()
 
     if file is not None:
         if file.content_type and file.content_type not in ALLOWED_MIME_TYPES:
@@ -150,6 +182,7 @@ async def predict_soil_npk(
             b64_img = body.get("image_base64") or body.get("image")
             if not b64_img:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing 'image_base64' field.")
+            eff_lang = (body.get("lang") or body.get("language") or eff_lang or "en").strip().lower()
             try:
                 contents = NPKInferenceService.decode_base64_image(b64_img)
             except ValueError as ve:
@@ -166,8 +199,30 @@ async def predict_soil_npk(
             detail="Image size exceeds the 15 MB limit."
         )
 
+    # Two-Stage Soil-Only Domain Gatekeeper: abort before npk_model.onnx if not bare soil
+    gate = validate_soil_image(contents, lang=eff_lang)
+    if not gate["is_soil"]:
+        return NPKPredictionResponse(
+            is_soil=False,
+            status="rejected",
+            detected_subject=gate["detected_subject"],
+            reason=gate["reason"],
+            nitrogen=None,
+            phosphorus=None,
+            potassium=None,
+            status_localized=None,
+            detected_language=eff_lang if eff_lang in ("en", "hi", "kn", "mr") else "en",
+            model_source="soil_gatekeeper",
+            inference_engine="Two-Stage Soil Gatekeeper (MobileNetV2 + OpenCV)",
+            quality_metrics=None,
+            recommendations=[],
+            scientific_disclaimer=gate["reason"],
+            created_at=datetime.utcnow().isoformat() + "Z",
+        )
+
     try:
-        prediction = NPKInferenceService.predict_from_bytes(contents)
+        prediction = NPKInferenceService.predict_from_bytes(contents, lang=eff_lang)
+        prediction.is_soil = True
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(ve))
     except FileNotFoundError as fnf:

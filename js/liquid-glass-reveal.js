@@ -6,7 +6,7 @@
 (function(window) {
   'use strict';
 
-  const TEX = 1024;
+  const TEX = 512;
   const BOX = 0.75;
   const TAIL = 1.1;
 
@@ -619,7 +619,7 @@
     const canvas = overlay.querySelector('canvas') || document.createElement('canvas');
     if (!canvas.parentElement) overlay.appendChild(canvas);
 
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
+    canvas.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;pointer-events:none;';
 
     const renderer = createRenderer(canvas);
     if (!renderer) {
@@ -652,10 +652,34 @@
 
     let startTime = 0;
     let finished = false;
+    let cachedW = 0;
+    let cachedH = 0;
+    let cachedTile = 280;
+    let cachedDpr = 1;
+
+    function syncSize() {
+      const vw = overlay.clientWidth || window.innerWidth;
+      const vh = overlay.clientHeight || window.innerHeight;
+      const cw = Math.min(vw, 800);
+      const ch = Math.min(vh, 800);
+      cachedDpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      cachedW = Math.max(1, Math.round(cw * cachedDpr));
+      cachedH = Math.max(1, Math.round(ch * cachedDpr));
+      cachedTile = Math.min(settings.tileSize, Math.min(vw, vh) / 1.75);
+      canvas.style.width = cw + 'px';
+      canvas.style.height = ch + 'px';
+      if (canvas.width !== cachedW || canvas.height !== cachedH) {
+        canvas.width = cachedW;
+        canvas.height = cachedH;
+      }
+    }
+    syncSize();
+    window.addEventListener('resize', syncSize, { passive: true });
 
     function finish() {
       if (finished) return;
       finished = true;
+      window.removeEventListener('resize', syncSize);
       overlay.style.transition = 'opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
       overlay.style.opacity = '0';
       overlay.style.transform = 'scale(1.04)';
@@ -682,18 +706,7 @@
         if (finished) return;
         const elapsed = (now - startTime) / 1000;
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const cw = overlay.clientWidth;
-        const ch = overlay.clientHeight;
-        const w = Math.max(1, Math.round(cw * dpr));
-        const h = Math.max(1, Math.round(ch * dpr));
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-        }
-
-        const tile = Math.min(settings.tileSize, Math.min(cw, ch) / 1.75);
-        renderer.render(frameAt(Math.min(elapsed, end), settings, 0), w, h, tile * dpr);
+        renderer.render(frameAt(Math.min(elapsed, end), settings, 0), cachedW, cachedH, cachedTile * cachedDpr);
 
         if (elapsed >= end + 0.3) {
           finish();

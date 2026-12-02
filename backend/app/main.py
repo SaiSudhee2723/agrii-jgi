@@ -5,6 +5,14 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.api.api_router import api_router
 from app.api.endpoints.disease import router as disease_alias_router
+from app.api.endpoints.auth import router as auth_alias_router
+from app.api.endpoints.assistant import router as assistant_alias_router
+from app.api.endpoints.soil import router as soil_alias_router, predict_soil_npk, analyze_soil_image
+from app.api.endpoints.market import get_live_mandi_prices
+from app.api.endpoints.community import router as community_alias_router
+from app.api.endpoints.profile import router as profile_alias_router
+from app.schemas.soil import NPKPredictionResponse, SoilAnalysisReport
+from app.schemas.market import CommodityAnalysis
 from app.services.disease_inference_service import DiseaseInferenceService
 
 # Configure logging
@@ -34,14 +42,25 @@ if "*" not in origins:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(set(origins)),
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Mount Modular Routers (/api/v1/... and direct /api/diagnose-disease alias)
+# Mount Modular Routers (/api/v1/... plus /api/chat, /api/diagnose-disease, /predict-npk, and /api/auth aliases)
 app.include_router(api_router, prefix=settings.API_V1_STR)
 app.include_router(disease_alias_router, prefix="/api", tags=["Module 9 Alias: Crop Infection & Disease Scanner"])
+app.include_router(assistant_alias_router, prefix="/api", tags=["Module 8 Alias: AI Agro Assistant"])
+app.include_router(soil_alias_router, prefix="/api/soil", tags=["Module 1 Alias: Soil NPK"])
+app.include_router(community_alias_router, prefix="/api/community", tags=["Module 6 Alias: Farmer Community"])
+app.include_router(profile_alias_router, prefix="/api/profile", tags=["Module 7 Alias: Farmer Profile Setup"])
+app.include_router(profile_alias_router, prefix="/api/v1/profile", tags=["Module 7: Farmer Profile Setup"])
+app.include_router(auth_alias_router, prefix="/api/auth", tags=["Module 7 Alias: Hybrid Authentication"])
+app.add_api_route("/predict-npk", predict_soil_npk, methods=["POST"], response_model=NPKPredictionResponse, tags=["Module 1 Alias: Direct Vision NPK"])
+app.add_api_route("/api/predict-npk", predict_soil_npk, methods=["POST"], response_model=NPKPredictionResponse, tags=["Module 1 Alias: Direct Vision NPK"])
+app.add_api_route("/api/vision/quality-check", analyze_soil_image, methods=["POST"], response_model=SoilAnalysisReport, tags=["Module 1 Alias: Vision Quality Check"])
+app.add_api_route("/api/mandi-prices", get_live_mandi_prices, methods=["GET"], response_model=CommodityAnalysis, tags=["Module 5 Alias: Live APMC Mandi Prices"])
 
 
 @app.on_event("startup")

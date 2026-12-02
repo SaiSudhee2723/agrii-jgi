@@ -15,6 +15,9 @@
       console.log('🌱 Geosense Smart Agriculture System Initializing...');
       this.injectStyles();
       this.buildModalDOM();
+      if (window.GeosenseI18n && typeof window.GeosenseI18n.applyTranslations === 'function') {
+        window.GeosenseI18n.applyTranslations();
+      }
       this.bindExistingTriggers();
       this.loadInitialData();
     },
@@ -82,13 +85,13 @@
 
           <!-- Tabs -->
           <div class="geosense-tabs">
-            <button class="geosense-tab-btn active" data-tab="soil">1. Soil AI Analysis</button>
-            <button class="geosense-tab-btn" data-tab="crop">2. Crop Recommendation</button>
-            <button class="geosense-tab-btn" data-tab="irrigation">3. Smart Irrigation</button>
-            <button class="geosense-tab-btn" data-tab="weather">4. Weather Intelligence</button>
-            <button class="geosense-tab-btn" data-tab="market">5. Mandi Market</button>
-            <button class="geosense-tab-btn" data-tab="community">6. Community</button>
-            <button class="geosense-tab-btn" data-tab="auth">7. Account & Profile</button>
+            <button class="geosense-tab-btn active" data-tab="soil" data-i18n="nav.soil">Soil NPK Analysis</button>
+            <button class="geosense-tab-btn" data-tab="crop" data-i18n="nav.crop">Crop Recommendation</button>
+            <button class="geosense-tab-btn" data-tab="irrigation" data-i18n="nav.irrigation">Smart Irrigation</button>
+            <button class="geosense-tab-btn" data-tab="weather" data-i18n="nav.weather">Weather Intelligence</button>
+            <button class="geosense-tab-btn" data-tab="market" data-i18n="nav.market">Mandi Market</button>
+            <button class="geosense-tab-btn" data-tab="community" data-i18n="nav.community">Farmer Community</button>
+            <button class="geosense-tab-btn" data-tab="auth" data-i18n="nav.profile">Farmer Profile</button>
           </div>
 
           <!-- Body -->
@@ -522,6 +525,24 @@
 
     renderSoilReport(report) {
       const container = document.getElementById('soil-result-container');
+      if (report.is_soil === false || report.status === 'rejected' || report.quality_status === 'rejected') {
+        const i18n = window.GeosenseI18n;
+        const title = i18n ? i18n.t('soil.non_soil_title', 'Not a Soil Photo — NPK Analysis Blocked') : 'Not a Soil Photo — NPK Analysis Blocked';
+        const detLbl = i18n ? i18n.t('soil.non_soil_detected', 'Detected Subject:') : 'Detected Subject:';
+        const retryTxt = i18n ? i18n.t('soil.non_soil_retry', 'Please capture or upload a clear close-up photo of bare agricultural soil.') : 'Please capture or upload a clear close-up photo of bare agricultural soil.';
+        container.innerHTML = `
+          <div class="geosense-result-card" style="background:#fef2f2;border:2px solid #ef4444;color:#7f1d1d;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+              <span style="font-size:1.4rem;">🚫</span>
+              <h4 style="margin:0;font-size:1.05rem;font-weight:700;color:#991b1b;">${title}</h4>
+            </div>
+            ${report.detected_subject ? `<div style="font-size:0.9rem;margin-bottom:6px;"><strong>${detLbl}</strong> ${report.detected_subject}</div>` : ''}
+            <p style="font-size:0.9rem;margin:0 0 8px 0;">${report.reason || report.scientific_disclaimer || retryTxt}</p>
+            <div style="font-size:0.84rem;font-weight:600;color:#b91c1c;">📸 ${retryTxt}</div>
+          </div>
+        `;
+        return;
+      }
       const isPass = report.quality_status === 'passed';
 
       container.innerHTML = `

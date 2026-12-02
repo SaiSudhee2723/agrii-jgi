@@ -42,9 +42,14 @@ from app.schemas.disease import (
     NPKCrossCheckInfo,
 )
 from app.services.npk_inference_service import NPKInferenceService
+from app.services.soil_validator import SoilGatekeeper
 from app.services.weather_service import WeatherService
 from app.services.assistant_service import LANG_CONFIG, detect_query_language
-from app.services.disease_i18n import get_localized_protocol
+from app.services.disease_i18n import (
+    get_localized_protocol,
+    get_localized_condition_name,
+    get_localized_status_label,
+)
 
 logger = logging.getLogger("geosense.disease_inference")
 
@@ -466,7 +471,7 @@ class DiseaseInferenceService:
             rust_mask = (h_ch >= 3) & (h_ch <= 17) & (s_ch >= 95) & (a_ch >= 140)
             green_mask = (h_ch >= 36) & (h_ch <= 92) & (s_ch >= 38) & (v_ch >= 42)
 
-            return {
+            metrics = {
                 "necrosis_brown_pct": round(float(np.count_nonzero(brown_mask)) * 100.0 / total, 2),
                 "chlorosis_yellow_pct": round(float(np.count_nonzero(yellow_mask)) * 100.0 / total, 2),
                 "dark_lesion_border_pct": round(float(np.count_nonzero(dark_mask)) * 100.0 / total, 2),
@@ -474,6 +479,31 @@ class DiseaseInferenceService:
                 "rust_orange_pct": round(float(np.count_nonzero(rust_mask)) * 100.0 / total, 2),
                 "healthy_green_pct": round(float(np.count_nonzero(green_mask)) * 100.0 / total, 2),
             }
+
+            # Agricultural-only domain gatekeeper (reject faces, rooms, screens, random objects)
+            img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+            is_face, face_reason = SoilGatekeeper._detect_human_face(img_rgb)
+            if is_face:
+                raise ValueError(
+                    "Invalid photo: human face or person detected. Please capture or upload a clear photo of an agricultural plant, crop, or leaf."
+                )
+
+            domain_key, matched_label, _ = SoilGatekeeper._stage_a_classify(img_rgb)
+            if domain_key and domain_key != "dense foliage / flower":
+                raise ValueError(
+                    f"Invalid photo: detected non-agricultural subject ({matched_label or domain_key}). Please upload a photo of a plant leaf or crop."
+                )
+
+            has_plant_color = (
+                metrics["healthy_green_pct"] >= 2.0
+                or (metrics["healthy_green_pct"] >= 0.8 and metrics["chlorosis_yellow_pct"] >= 6.0)
+            )
+            if domain_key != "dense foliage / flower" and not has_plant_color:
+                raise ValueError(
+                    "Invalid photo: no plant foliage or crop leaf detected. Please capture a close-up of an agricultural plant or leaf."
+                )
+
+            return metrics
 
         # PIL fallback check if OpenCV unavailable
         pil = Image.open(io.BytesIO(image_bytes)).convert("RGB")
@@ -718,7 +748,7 @@ class DiseaseInferenceService:
         # 3. Nutrient Cross-Check via real-dataset npk_model.onnx
         npk_info: Optional[NPKCrossCheckInfo] = None
         try:
-            npk_res = NPKInferenceService.predict_from_bytes(image_bytes)
+            npk_res = NPKInferenceService.predict_from_bytes(image_bytes, lang=effective_lang, require_soil=False)
             st_dict = npk_res.status.model_dump()
             low_nutrients = [k for k, v in st_dict.items() if v == "Low"]
             if low_nutrients:
@@ -787,6 +817,10 @@ class DiseaseInferenceService:
         )
         proto = PATHOLOGY_PROTOCOLS[proto_key]
         loc_proto = get_localized_protocol(proto_key, effective_lang)
+        loc_disease_name = get_localized_condition_name(proto_key, effective_lang)
+        if effective_lang != "en" and loc_disease_name:
+            crop_pfx = f"{crop_hint} — " if crop_hint and crop_hint.lower() not in loc_disease_name.lower() else ""
+            disease_name = f"{crop_pfx}{loc_disease_name}"
 
         status_category = "Healthy" if proto_key == "healthy" else ("Deficiency" if proto_key == "nutrient_deficiency" else "Infected")
 
@@ -809,7 +843,8 @@ class DiseaseInferenceService:
             organic_list = list(loc_proto["organic"])
             chem_list = list(loc_proto["chemical"])
             prev_list = list(loc_proto["prevention"])
-            pathogen_cause = f"{loc_proto['cause_type']} — {proto['pathogen']}"
+            pathogen_cause = f"{loc_proto['cause_type']} ({proto['pathogen']})"
+            pathogen_type_out = loc_proto["cause_type"]
             spray_notes = loc_proto["spray_notes"]
         else:
             why_full = f"{proto['bio_cause']}\n{weather_note}"
@@ -820,6 +855,7 @@ class DiseaseInferenceService:
             chem_list = list(proto["chemical"])
             prev_list = list(proto["prevention"])
             pathogen_cause = f"{proto['cause_type']} — {proto['pathogen']}"
+            pathogen_type_out = proto["cause_type"]
             spray_notes = proto["spray_notes"]
 
         # 6. Optional Multimodal Cloud Vision LLM Refinement (temperature=0.2)
@@ -835,6 +871,7 @@ class DiseaseInferenceService:
         if vision_override:
             disease_name = str(vision_override.get("disease_name") or disease_name)
             pathogen_cause = str(vision_override.get("pathogen_type") or pathogen_cause)
+            pathogen_type_out = str(vision_override.get("pathogen_type") or pathogen_type_out)
             observed_symptoms = str(vision_override.get("observed_symptoms") or observed_symptoms)
             why_full = str(vision_override.get("why_infected") or why_full)
             if isinstance(vision_override.get("immediate_field_action"), list) and vision_override["immediate_field_action"]:
@@ -859,8 +896,10 @@ class DiseaseInferenceService:
         if w_ctx.get("location"):
             chips.append(str(w_ctx["location"]))
         if npk_info:
-            chips.append(f"N:{npk_info.nitrogen:.0f} ({npk_info.status['N']})")
-            chips.append(f"K:{npk_info.potassium:.0f} ({npk_info.status['K']})")
+            n_lbl = get_localized_status_label(npk_info.status["N"], effective_lang)
+            k_lbl = get_localized_status_label(npk_info.status["K"], effective_lang)
+            chips.append(f"N:{npk_info.nitrogen:.0f} ({n_lbl})")
+            chips.append(f"K:{npk_info.potassium:.0f} ({k_lbl})")
 
         solution_plan = DiseaseSolutionPlan(
             immediate_field_action=field_actions,
@@ -872,7 +911,7 @@ class DiseaseInferenceService:
         return DiseaseDiagnosisResponse(
             disease_name=disease_name,
             condition_name=disease_name,
-            pathogen_type=proto["cause_type"],
+            pathogen_type=pathogen_type_out,
             pathogen_or_cause=pathogen_cause,
             observed_symptoms=observed_symptoms,
             status_category=status_category,

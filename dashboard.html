@@ -10,18 +10,46 @@
   <link rel="stylesheet" href="css/dashboard.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
   <script src="js/i18n.js"></script>
   <script>
-    // Immediate auth gate before rendering
-    if (!localStorage.getItem('geosense_auth_token')) {
-      window.location.replace('/login');
-    }
+    // Synchronous pre-paint theme initialization (prevents flash of wrong theme)
+    (function () {
+      try {
+        var pref = localStorage.getItem('geosense_theme') || 'light';
+        var eff = pref === 'system'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : (pref === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', eff);
+      } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
   </script>
+  <script>
+    // Immediate auth gate before rendering (supports local/session auth and OAuth callbacks)
+    (function () {
+      var hasToken = localStorage.getItem('geosense_auth_token') || sessionStorage.getItem('geosense_auth_token');
+      var search = window.location.search || '';
+      var hash = window.location.hash || '';
+      var isOAuthReturn = hash.indexOf('access_token=') !== -1 || search.indexOf('code=') !== -1 || search.indexOf('error=') !== -1;
+      if (!hasToken && !isOAuthReturn) {
+        window.location.replace('login.html');
+      }
+    })();
+  </script>
+  <script src="js/anti-inspect.js" defer></script>
 </head>
 <body>
 
+  <!-- VELARIS WEBGL LIVING GRADIENT BACKGROUND -->
+  <canvas id="velaris-dashboard-bg" class="velaris-bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- MOBILE SIDEBAR BACKDROP -->
+  <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
   <!-- LEFT SIDEBAR -->
-  <aside class="dashboard-sidebar">
+  <aside class="dashboard-sidebar" id="dashboard-sidebar">
     <div class="sidebar-header">
       <a href="/" class="brand-badge">
         <svg viewBox="0 0 48 48" fill="none" width="28" height="28" style="flex-shrink: 0; border-radius: 7px;">
@@ -47,47 +75,58 @@
       </svg>
         <span class="brand-title">Geosense</span>
       </a>
+      <button type="button" class="sidebar-rail-toggle" id="sidebar-rail-toggle" aria-label="Toggle Sidebar" title="Expand / Collapse Sidebar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button type="button" class="mobile-sidebar-close" id="mobile-sidebar-close" aria-label="Close Navigation" title="Close Sidebar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
 
     <nav class="sidebar-nav">
+      <div class="nav-section-label">Core Operations</div>
       <button class="nav-item active" data-target="overview">
-        <span class="icon">📊</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
         <span data-i18n="nav.overview">Overview</span>
       </button>
       <button class="nav-item" data-target="soil">
-        <span class="icon">🧪</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-4.5 7.5A2 2 0 0 0 7.2 19.5h9.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8.5 14h7"/></svg></span>
         <span data-i18n="nav.soil">Soil NPK Analysis</span>
       </button>
       <button class="nav-item" data-target="disease">
-        <span class="icon">🩺</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></span>
         <span data-i18n="nav.disease">Infection & Disease Scanner</span>
       </button>
+
+      <div class="nav-section-label">Field Intelligence</div>
       <button class="nav-item" data-target="crop">
-        <span class="icon">🌾</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg></span>
         <span data-i18n="nav.crop">Crop Recommendation</span>
       </button>
       <button class="nav-item" data-target="irrigation">
-        <span class="icon">💧</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>
         <span data-i18n="nav.irrigation">Smart Irrigation</span>
       </button>
       <button class="nav-item" data-target="weather">
-        <span class="icon">⛅</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M20 12h2"/><path d="M19.07 4.93l-1.41 1.41"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg></span>
         <span data-i18n="nav.weather">Weather Intelligence</span>
       </button>
+
+      <div class="nav-section-label">Network &amp; AI</div>
       <button class="nav-item" data-target="market">
-        <span class="icon">📈</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span>
         <span data-i18n="nav.market">Mandi Market</span>
       </button>
       <button class="nav-item" data-target="community">
-        <span class="icon">👥</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
         <span data-i18n="nav.community">Farmer Community</span>
       </button>
       <button class="nav-item" data-target="assistant">
-        <span class="icon">🤖</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg></span>
         <span data-i18n="nav.assistant">AI Agro Assistant</span>
       </button>
       <button class="nav-item" data-target="profile">
-        <span class="icon">👤</span>
+        <span class="icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
         <span data-i18n="nav.profile">Farmer Profile</span>
       </button>
     </nav>
@@ -98,7 +137,7 @@
           <div class="user-avatar user-avatar-initial">F</div>
           <div class="user-details">
             <div class="user-name user-name-display">Farmer Member</div>
-            <div class="user-role user-region-display">Farm: Punjab</div>
+            <div class="user-role user-region-display">Detecting location...</div>
           </div>
         </div>
         <button id="dash-btn-signout" class="btn-signout" title="Sign Out" data-i18n-title="nav.signout">
@@ -115,27 +154,68 @@
   <!-- MAIN DASHBOARD CONTENT -->
   <main class="dashboard-main">
     <header class="dashboard-header">
-      <h1 class="page-title" id="dashboard-page-title" data-i18n="header.title_overview">Farm Overview</h1>
+      <div class="header-title-group">
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-toggle" aria-label="Open Navigation" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <h1 class="page-title" id="dashboard-page-title" data-i18n="header.title_overview">Farm Overview</h1>
+      </div>
       <div class="header-actions">
+        <span class="farm-tag" id="header-farmer-context-pill" style="display: none;"></span>
+        <!-- Sun-Moon Sky Dome Animated Theme Toggle -->
+        <button type="button" id="theme-toggle-btn" class="sun-moon-toggle-btn" data-slot="theme-toggle" data-state="light" aria-label="Switch to dark theme" aria-pressed="false" title="Switch Light / Dark Mode">
+          <span class="sun-moon-sky" data-sky="night" aria-hidden="true">
+            <span class="sun-moon-star" data-star style="left:24%;top:22%;width:3.2px;height:3.2px;"></span>
+            <span class="sun-moon-star" data-star style="left:66%;top:16%;width:2.4px;height:2.4px;"></span>
+            <span class="sun-moon-star" data-star style="left:80%;top:42%;width:3.6px;height:3.6px;"></span>
+            <span class="sun-moon-star" data-star style="left:38%;top:58%;width:2.2px;height:2.2px;"></span>
+            <span class="sun-moon-star" data-star style="left:58%;top:74%;width:2.8px;height:2.8px;"></span>
+            <span class="sun-moon-star" data-star style="left:14%;top:72%;width:2.4px;height:2.4px;"></span>
+          </span>
+          <span class="sun-moon-sky" data-sky="day" aria-hidden="true"></span>
+          <span class="sun-moon-body sun-moon-body--moon" data-body="moon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </span>
+          <span class="sun-moon-body sun-moon-body--sun" data-body="sun" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </span>
+        </button>
         <!-- Quick Language Switcher Dropdown -->
-        <div class="lang-selector-wrap" title="Change Language / ಭಾಷೆ ಬದಲಾಯಿಸಿ / भाषा बदलें">
-          <span style="font-size: 0.95rem; line-height: 1;">🌐</span>
-          <select id="global-lang-select" aria-label="Select Language" class="lang-select-dropdown">
+        <div class="lang-selector-wrap" id="lang-selector-wrap" title="Change Language / ಭಾಷೆ ಬದಲಾಯಿಸಿ / भाषा बदलें">
+          <select id="global-lang-select" aria-label="Select Language" class="lang-select-dropdown sr-only-select" tabindex="-1">
             <option value="en">English (EN)</option>
             <option value="hi">हिन्दी (Hindi)</option>
             <option value="kn">ಕನ್ನಡ (Kannada)</option>
             <option value="mr">मराठी (Marathi)</option>
-            <option value="ta">தமிழ் (Tamil)</option>
-            <option value="te">తెలుగు (Telugu)</option>
           </select>
+          <button type="button" class="lang-picker-trigger" id="lang-picker-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.8;flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="lang-picker-label">English (EN)</span>
+            <svg class="lang-picker-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="lang-picker-menu" id="lang-picker-menu" role="listbox" aria-label="Select Language">
+            <button type="button" class="lang-picker-option is-selected" data-lang="en" role="option" aria-selected="true">
+              <span>English (EN)</span>
+              <span class="lang-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="lang-picker-option" data-lang="hi" role="option" aria-selected="false">
+              <span>हिन्दी (Hindi)</span>
+              <span class="lang-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="lang-picker-option" data-lang="kn" role="option" aria-selected="false">
+              <span>ಕನ್ನಡ (Kannada)</span>
+              <span class="lang-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="lang-picker-option" data-lang="mr" role="option" aria-selected="false">
+              <span>मराठी (Marathi)</span>
+              <span class="lang-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
         </div>
-        <div class="farm-tag">
-          <span class="live-indicator"></span>
-          <span data-i18n="header.fastapi_live">FastAPI Live: 127.0.0.1:8001</span>
-        </div>
-        <a href="/" class="btn-geo-secondary" style="font-size: 0.85rem; padding: 6px 14px;" data-i18n="header.public_site">
-          🌐 Public Site
-        </a>
       </div>
     </header>
 
@@ -143,12 +223,43 @@
 
       <!-- PANE 1: OVERVIEW -->
       <section class="module-pane active" id="pane-overview">
-        <div class="stats-grid">
-          <!-- Real Metric 1: Soil Tests -->
-          <div class="stat-card">
+        <!-- Fernly ViewHead: Greeting + Subtitle + Primary Pill CTAs -->
+        <div class="fernly-view-head">
+          <div class="fernly-view-copy">
+            <h2 class="fernly-view-title">
+              <span class="user-name-display">Farmer Member</span> · <span class="user-region-display">Detecting location...</span>
+            </h2>
+            <p class="fernly-view-sub" data-i18n="overview.hero_sub">
+              Real-time soil NPK diagnostics, crop pathology, FAO-56 irrigation, and multilingual AI agronomy in one workspace.
+            </p>
+          </div>
+          <div class="hero-banner-actions">
+            <button type="button" onclick="document.querySelector('[data-target=\'soil\']').click()" class="hero-cta-primary lumen-shader-btn">
+              <canvas class="lumen-btn-gl" aria-hidden="true"></canvas>
+              <span class="lumen-btn-content">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-4.5 7.5A2 2 0 0 0 7.2 19.5h9.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8.5 14h7"/></svg>
+                <span data-i18n="overview.shortcut_soil">Record Soil Test</span>
+                <svg class="lumen-btn-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </span>
+            </button>
+            <button type="button" onclick="document.querySelector('[data-target=\'assistant\']').click()" class="hero-cta-glass lumen-shader-btn">
+              <canvas class="lumen-btn-gl" aria-hidden="true"></canvas>
+              <span class="lumen-btn-content">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+                <span data-i18n="nav.assistant">AI Agro Assistant</span>
+                <svg class="lumen-btn-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Fernly 4-Column Stat Card Strip -->
+        <div class="stats-grid fernly-stats-4">
+          <!-- Real Metric 1: Soil Tests (Fernly Hero Stat Card) -->
+          <div class="stat-card stat-card--hero">
             <div class="stat-header">
               <span class="stat-label" data-i18n="overview.metric_soil">Soil Tests Recorded</span>
-              <div class="stat-icon">🌱</div>
+              <button type="button" class="stat-jump-btn stat-jump-btn--hero" onclick="document.querySelector('[data-target=\'soil\']').click()" aria-label="Open Soil NPK Analysis" title="Open Soil NPK Analysis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button>
             </div>
             <div class="stat-value" id="ov-soil-count">0</div>
             <div class="stat-detail" id="ov-soil-detail" data-i18n="overview.metric_soil_empty">No tests submitted yet</div>
@@ -161,9 +272,9 @@
           <div class="stat-card">
             <div class="stat-header">
               <span class="stat-label" data-i18n="overview.metric_crop">Crop Model Status</span>
-              <div class="stat-icon">🌾</div>
+              <button type="button" class="stat-jump-btn" onclick="document.querySelector('[data-target=\'crop\']').click()" aria-label="Open Crop Recommendation" title="Open Crop Recommendation"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button>
             </div>
-            <div class="stat-value" id="ov-crop-val" style="font-size: 1.4rem;">None</div>
+            <div class="stat-value" id="ov-crop-val" style="font-size: 1.55rem;">None</div>
             <div class="stat-detail" id="ov-crop-detail" data-i18n="overview.metric_crop_empty">Run ML model to compute</div>
             <div style="margin-top: 8px;">
               <span class="data-source-badge calc" data-i18n="overview.badge_sklearn">Scikit-Learn Model</span>
@@ -174,9 +285,9 @@
           <div class="stat-card">
             <div class="stat-header">
               <span class="stat-label" data-i18n="overview.metric_irrigation">Irrigation Requirement</span>
-              <div class="stat-icon">💧</div>
+              <button type="button" class="stat-jump-btn" onclick="document.querySelector('[data-target=\'irrigation\']').click()" aria-label="Open Smart Irrigation" title="Open Smart Irrigation"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button>
             </div>
-            <div class="stat-value" id="ov-irrig-val" style="font-size: 1.4rem;">None</div>
+            <div class="stat-value" id="ov-irrig-val" style="font-size: 1.55rem;">None</div>
             <div class="stat-detail" id="ov-irrig-detail" data-i18n="overview.metric_irrigation_empty">No calculation performed yet</div>
             <div style="margin-top: 8px;">
               <span class="data-source-badge calc" data-i18n="overview.badge_fao56">FAO-56 Standard</span>
@@ -187,7 +298,7 @@
           <div class="stat-card">
             <div class="stat-header">
               <span class="stat-label" data-i18n="overview.metric_weather">Ambient Weather</span>
-              <div class="stat-icon">⛅</div>
+              <button type="button" class="stat-jump-btn" onclick="document.querySelector('[data-target=\'weather\']').click()" aria-label="Open Weather Intelligence" title="Open Weather Intelligence"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></button>
             </div>
             <div class="stat-value" id="ov-weather-val">--°C</div>
             <div class="stat-detail" id="ov-weather-detail" data-i18n="overview.metric_weather_connecting">Connecting to Open-Meteo...</div>
@@ -197,26 +308,43 @@
           </div>
         </div>
 
-        <div class="dashboard-row">
+        <div class="dashboard-row overview-bottom-bento">
           <div class="dash-panel">
             <div class="panel-header">
               <h3 class="panel-title" data-i18n="overview.shortcuts_title">Quick Agricultural Shortcuts</h3>
             </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
-              <button onclick="document.querySelector('[data-target=\'soil\']').click()" class="stat-card" style="cursor: pointer; text-align: left; background: #fafbfc; border-color: #cbd5e1;">
-                <div style="font-size: 1.5rem; margin-bottom: 8px;">📷</div>
-                <strong style="color: #0b1d3a;" data-i18n="overview.shortcut_soil">Record Soil Test</strong>
-                <small style="color: #64748b; margin-top: 4px;" data-i18n="overview.shortcut_soil_desc">Enter lab NPK or physical scan</small>
+            <div class="shortcuts-grid">
+              <button onclick="document.querySelector('[data-target=\'soil\']').click()" class="stat-card shortcut-card">
+                <div class="shortcut-top">
+                  <div class="shortcut-icon icon-emerald"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-4.5 7.5A2 2 0 0 0 7.2 19.5h9.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M8.5 14h7"/></svg></div>
+                  <span class="shortcut-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+                </div>
+                <strong data-i18n="overview.shortcut_soil">Record Soil Test</strong>
+                <small data-i18n="overview.shortcut_soil_desc">Enter lab NPK or physical scan</small>
               </button>
-              <button onclick="document.querySelector('[data-target=\'crop\']').click()" class="stat-card" style="cursor: pointer; text-align: left; background: #fafbfc; border-color: #cbd5e1;">
-                <div style="font-size: 1.5rem; margin-bottom: 8px;">🌾</div>
-                <strong style="color: #0b1d3a;" data-i18n="overview.shortcut_crop">Run Crop Model</strong>
-                <small style="color: #64748b; margin-top: 4px;" data-i18n="overview.shortcut_crop_desc">Predict suitability from soil NPK</small>
+              <button onclick="document.querySelector('[data-target=\'disease\']').click()" class="stat-card shortcut-card">
+                <div class="shortcut-top">
+                  <div class="shortcut-icon icon-blue"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></div>
+                  <span class="shortcut-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+                </div>
+                <strong data-i18n="nav.disease">Infection &amp; Disease Scanner</strong>
+                <small data-i18n="disease.ready_title">Capture or Upload Leaf / Crop Photo</small>
               </button>
-              <button onclick="document.querySelector('[data-target=\'irrigation\']').click()" class="stat-card" style="cursor: pointer; text-align: left; background: #fafbfc; border-color: #cbd5e1;">
-                <div style="font-size: 1.5rem; margin-bottom: 8px;">💧</div>
-                <strong style="color: #0b1d3a;" data-i18n="overview.shortcut_water">Water Calculator</strong>
-                <small style="color: #64748b; margin-top: 4px;" data-i18n="overview.shortcut_water_desc">Calculate exact liter deficit</small>
+              <button onclick="document.querySelector('[data-target=\'crop\']').click()" class="stat-card shortcut-card">
+                <div class="shortcut-top">
+                  <div class="shortcut-icon icon-amber"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/></svg></div>
+                  <span class="shortcut-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+                </div>
+                <strong data-i18n="overview.shortcut_crop">Run Crop Model</strong>
+                <small data-i18n="overview.shortcut_crop_desc">Predict suitability from soil NPK</small>
+              </button>
+              <button onclick="document.querySelector('[data-target=\'irrigation\']').click()" class="stat-card shortcut-card">
+                <div class="shortcut-top">
+                  <div class="shortcut-icon icon-cyan"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></div>
+                  <span class="shortcut-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+                </div>
+                <strong data-i18n="overview.shortcut_water">Water Calculator</strong>
+                <small data-i18n="overview.shortcut_water_desc">Calculate exact liter deficit</small>
               </button>
             </div>
           </div>
@@ -249,26 +377,42 @@
             <span class="data-source-badge" data-i18n="soil.badge_cv">Computer Vision</span>
           </div>
 
-          <div class="camera-box">
-            <video id="dash-soil-video" autoplay playsinline muted></video>
-            <img id="dash-soil-preview" alt="Soil preview" />
+          <div class="scanner-studio-grid">
+            <div class="scanner-studio-main">
+              <div class="camera-box">
+                <video id="dash-soil-video" autoplay playsinline muted></video>
+                <img id="dash-soil-preview" alt="Soil preview" />
 
-            <div id="dash-soil-placeholder">
-              <div style="font-size: 3rem; margin-bottom: 10px;">📸</div>
-              <strong style="color: #0b1d3a; font-size: 1.1rem;" data-i18n="soil.ready_photo">Ready to Evaluate Soil Photo</strong>
-              <p style="color: #64748b; font-size: 0.88rem; margin-top: 4px;" data-i18n="soil.ready_photo_desc">Capture using mobile camera or upload from your gallery</p>
+                <div id="dash-soil-placeholder">
+                  <div class="camera-placeholder-ring">📸</div>
+                  <strong style="font-size: 1.08rem; display: block;" data-i18n="soil.ready_photo">Ready to Evaluate Soil Photo</strong>
+                  <p style="color: var(--text-muted); font-size: 0.86rem; margin-top: 4px;" data-i18n="soil.ready_photo_desc">Capture using mobile camera or upload from your gallery</p>
+                </div>
+
+                <input type="file" id="dash-soil-file" accept="image/jpeg,image/png,image/webp" style="display: none;" />
+                <input type="file" id="dash-soil-cam-file" accept="image/*" capture="environment" style="display: none;" />
+              </div>
+
+              <div class="action-btn-row" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <button type="button" class="btn-geo-secondary" id="dash-btn-camera" data-i18n="soil.btn_camera">📷 Open Device Camera</button>
+                <button type="button" class="btn-geo-secondary" id="dash-btn-snap" style="display: none;" data-i18n="soil.btn_snap">⚡ Capture Frame</button>
+                <button type="button" class="btn-geo-secondary" id="dash-btn-upload" data-i18n="soil.btn_upload">📁 Choose from Gallery</button>
+                <button type="button" class="btn-geo-secondary" id="dash-btn-reset" style="display: none;" data-i18n="soil.btn_reset">🔄 Reset</button>
+                <button type="button" class="btn-geo-primary" id="dash-btn-analyze" disabled data-i18n="soil.btn_analyze">Run AI Quality Check</button>
+                <button type="button" class="btn-geo-npk" id="dash-btn-predict-npk" disabled data-i18n="soil.btn_predict_npk">🔬 Predict Vision NPK (ONNX)</button>
+              </div>
             </div>
 
-            <input type="file" id="dash-soil-file" accept="image/jpeg,image/png,image/webp" style="display: none;" />
-          </div>
-
-          <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-            <button type="button" class="btn-geo-secondary" id="dash-btn-camera" data-i18n="soil.btn_camera">📷 Open Device Camera</button>
-            <button type="button" class="btn-geo-secondary" id="dash-btn-snap" style="display: none;" data-i18n="soil.btn_snap">⚡ Capture Frame</button>
-            <button type="button" class="btn-geo-secondary" id="dash-btn-upload" data-i18n="soil.btn_upload">📁 Choose from Gallery</button>
-            <button type="button" class="btn-geo-secondary" id="dash-btn-reset" style="display: none;" data-i18n="soil.btn_reset">🔄 Reset</button>
-            <button type="button" class="btn-geo-primary" id="dash-btn-analyze" disabled data-i18n="soil.btn_analyze">Run AI Quality Check</button>
-            <button type="button" class="btn-geo-npk" id="dash-btn-predict-npk" disabled data-i18n="soil.btn_predict_npk">🔬 Predict Vision NPK (ONNX)</button>
+            <aside class="scanner-guide-card">
+              <div class="guide-badge">🛡️ Soil Gatekeeper Active</div>
+              <h4>Bare Soil Capture Protocol</h4>
+              <ul>
+                <li>Clear surface weeds, dry mulch, and stones before snapping.</li>
+                <li>Hold camera 15–25 cm directly above bare soil in natural daylight.</li>
+                <li>Avoid direct harsh shadows, indoor floors, walls, or foliage.</li>
+                <li>AI Quality Check unlocks ONNX NPK only when real soil is verified.</li>
+              </ul>
+            </aside>
           </div>
 
           <div id="dash-soil-result"></div>
@@ -314,7 +458,7 @@
               </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+            <div class="geo-form-grid-2" style="margin-bottom: 20px;">
               <div>
                 <label style="display:block; font-size:0.85rem; font-weight:600; margin-bottom:6px;" data-i18n="soil.label_source">Data Source / Equipment</label>
                 <select id="inp-soil-source-type" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px;">
@@ -363,31 +507,47 @@
             <span class="data-source-badge live" data-i18n="disease.badge_grounded">ONNX + ICAR Grounded</span>
           </div>
 
-          <div class="camera-box">
-            <video id="dash-disease-video" autoplay playsinline muted></video>
-            <img id="dash-disease-preview" alt="Crop leaf preview" />
+          <div class="scanner-studio-grid">
+            <div class="scanner-studio-main">
+              <div class="camera-box">
+                <video id="dash-disease-video" autoplay playsinline muted></video>
+                <img id="dash-disease-preview" alt="Crop leaf preview" />
 
-            <div id="dash-disease-placeholder">
-              <div style="font-size: 3rem; margin-bottom: 10px;">🌿</div>
-              <strong style="color: #0b1d3a; font-size: 1.1rem;" data-i18n="disease.ready_title">Capture or Upload Leaf / Crop Photo</strong>
-              <p style="color: #64748b; font-size: 0.88rem; margin-top: 4px;" data-i18n="disease.ready_desc">
-                Focus 15–25 cm from symptomatic foliage in natural daylight for highest confidence.
-              </p>
+                <div id="dash-disease-placeholder">
+                  <div class="camera-placeholder-ring">🌿</div>
+                  <strong style="font-size: 1.08rem; display: block;" data-i18n="disease.ready_title">Capture or Upload Leaf / Crop Photo</strong>
+                  <p style="color: var(--text-muted); font-size: 0.86rem; margin-top: 4px;" data-i18n="disease.ready_desc">
+                    Focus 15–25 cm from symptomatic foliage in natural daylight for highest confidence.
+                  </p>
+                </div>
+
+                <input type="file" id="dash-disease-file" accept="image/jpeg,image/png,image/webp" style="display: none;" />
+                <input type="file" id="dash-disease-cam-file" accept="image/*" capture="environment" style="display: none;" />
+              </div>
+
+              <div style="margin-bottom: 14px;">
+                <input type="text" id="dash-disease-question" data-i18n-placeholder="disease.question_placeholder" placeholder="Optional symptom note (e.g., spotted lower leaves, curling shoots)..." style="width: 100%; padding: 11px 14px; border: 1px solid var(--border-strong); border-radius: 10px; font-size: 0.9rem;" />
+              </div>
+
+              <div class="action-btn-row" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <button type="button" class="btn-geo-secondary" id="dash-disease-btn-camera" data-i18n="disease.btn_camera">📷 Capture Photo</button>
+                <button type="button" class="btn-geo-secondary" id="dash-disease-btn-snap" style="display: none;" data-i18n="disease.btn_snap">⚡ Capture Leaf Frame</button>
+                <button type="button" class="btn-geo-secondary" id="dash-disease-btn-upload" data-i18n="disease.btn_upload">📁 Upload Leaf/Crop Photo</button>
+                <button type="button" class="btn-geo-secondary" id="dash-disease-btn-reset" style="display: none;" data-i18n="disease.btn_reset">🔄 Reset</button>
+                <button type="button" class="btn-geo-npk" id="dash-btn-diagnose-disease" disabled data-i18n="disease.btn_diagnose">🩺 Run Grounded Diagnosis</button>
+              </div>
             </div>
 
-            <input type="file" id="dash-disease-file" accept="image/jpeg,image/png,image/webp" style="display: none;" />
-          </div>
-
-          <div style="margin-bottom: 14px;">
-            <input type="text" id="dash-disease-question" data-i18n-placeholder="disease.question_placeholder" placeholder="Optional symptom note (e.g., spotted lower leaves, curling shoots)..." style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 0.9rem;" />
-          </div>
-
-          <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-            <button type="button" class="btn-geo-secondary" id="dash-disease-btn-camera" data-i18n="disease.btn_camera">📷 Capture Photo</button>
-            <button type="button" class="btn-geo-secondary" id="dash-disease-btn-snap" style="display: none;" data-i18n="disease.btn_snap">⚡ Capture Leaf Frame</button>
-            <button type="button" class="btn-geo-secondary" id="dash-disease-btn-upload" data-i18n="disease.btn_upload">📁 Upload Leaf/Crop Photo</button>
-            <button type="button" class="btn-geo-secondary" id="dash-disease-btn-reset" style="display: none;" data-i18n="disease.btn_reset">🔄 Reset</button>
-            <button type="button" class="btn-geo-npk" id="dash-btn-diagnose-disease" disabled data-i18n="disease.btn_diagnose">🩺 Run Grounded Diagnosis</button>
+            <aside class="scanner-guide-card">
+              <div class="guide-badge">🩺 ICAR + PlantVillage ONNX</div>
+              <h4>Leaf Diagnostic Checklist</h4>
+              <ul>
+                <li>Center the symptomatic leaf lesions clearly in frame.</li>
+                <li>Include both healthy tissue margin and spots/rust/mildew.</li>
+                <li>Add optional symptom notes for tailored 15L pump dosages.</li>
+                <li>Cross-checks live micro-climate humidity &amp; NPK balance.</li>
+              </ul>
+            </aside>
           </div>
 
           <div id="dash-disease-result"></div>
@@ -543,17 +703,17 @@
                 High-precision real-time conditions, satellite agro-telemetry, and multi-day agricultural forecast.
               </p>
             </div>
-            <span class="data-source-badge live" id="badge-weather-source">OpenWeatherMap Live</span>
+            <span class="data-source-badge live" id="badge-weather-source" data-i18n="common.live_owm">OpenWeatherMap Live</span>
           </div>
 
           <!-- Location Selector & GPS Bar -->
-          <div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; background: #f8fafc; padding: 12px 16px; border-radius: 10px; border: 1px solid #e2e8f0;">
+          <div class="weather-location-bar">
             <div style="position: relative; flex: 1; min-width: 220px;">
-              <input type="text" id="weather-search-input" data-i18n-placeholder="weather.placeholder_search" placeholder="Search any city, district or village (e.g., Bengaluru, Mandya, Pune, Delhi)..." style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; outline: none; box-sizing: border-box;" />
+              <input type="text" id="weather-search-input" class="weather-search-input" data-i18n-placeholder="weather.placeholder_search" placeholder="Search any city, district or village (e.g., Bengaluru, Mandya, Pune, Delhi)..." />
             </div>
-            <button id="btn-weather-search" class="btn-geo-primary" style="padding: 9px 16px; font-size: 0.88rem; border-radius: 8px;" data-i18n="weather.btn_search">Search Location</button>
-            <button id="btn-weather-gps" type="button" style="padding: 9px 14px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; font-weight: 600; color: #0b1d3a; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" data-i18n="weather.btn_gps">
-              <span>📍 Detect My Live GPS</span>
+            <button id="btn-weather-search" class="btn-geo-primary" style="padding: 9px 16px; font-size: 0.88rem; border-radius: 10px;" data-i18n="weather.btn_search">Search Location</button>
+            <button id="btn-weather-gps" type="button" class="weather-gps-btn">
+              <span data-i18n="weather.btn_gps">📍 Detect My Live GPS</span>
             </button>
           </div>
 
@@ -598,10 +758,10 @@
           </div>
 
           <!-- Map HUD & Quick Action Toolbar -->
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #e2e8f0;">
+          <div class="map-toolbar-bar">
             <!-- Farm Location Search Box & Live GPS Button -->
-            <div style="display: flex; gap: 8px; flex: 1; min-width: 280px; max-width: 520px; align-items: center;">
-              <input type="text" id="map-search-input" data-i18n-placeholder="weather.map_search_placeholder" placeholder="Search village, town, or farm location..." style="flex: 1; padding: 7px 12px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; background: #f8fafc;" />
+            <div class="map-search-group">
+              <input type="text" id="map-search-input" data-i18n-placeholder="weather.map_search_placeholder" placeholder="Search village, town, or farm location..." style="flex: 1; min-width: 0; padding: 7px 12px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; background: #f8fafc;" />
               <button type="button" id="btn-map-search" class="btn-geo-primary" style="padding: 7px 14px; font-size: 0.84rem; border-radius: 6px; white-space: nowrap;" data-i18n="weather.btn_search">Search</button>
               <button type="button" id="btn-map-current-gps" style="padding: 7px 12px; background: #f0fdf4; border: 1px solid #86efac; border-radius: 6px; font-size: 0.84rem; font-weight: 600; color: #166534; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;" data-i18n="weather.btn_current_gps">
                 <span>📍 Use My Current Location</span>
@@ -609,7 +769,7 @@
             </div>
 
             <!-- Map Controls (Layers & Boundary) -->
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <div class="map-tools-group">
               <!-- Map Layers Pill Switcher -->
               <div style="display: inline-flex; background: #f1f5f9; padding: 3px; border-radius: 8px; gap: 4px;">
                 <button type="button" id="btn-layer-satellite" class="map-layer-btn active" style="padding: 6px 12px; border-radius: 6px; border: none; font-size: 0.82rem; font-weight: 600; cursor: pointer; background: #0b1d3a; color: #ffffff;" data-i18n="weather.btn_sat_view">
@@ -633,11 +793,11 @@
           </div>
 
           <!-- Leaflet Interactive Map Canvas -->
-          <div style="position: relative; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 16px rgba(11, 29, 58, 0.06);">
-            <div id="farm-map-canvas" style="width: 100%; height: 500px; z-index: 1;"></div>
+          <div class="map-canvas-shell" style="position: relative; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 16px rgba(11, 29, 58, 0.06);">
+            <div id="farm-map-canvas" class="farm-map-canvas-el" style="width: 100%; height: 500px; z-index: 1;"></div>
 
             <!-- Floating Geodesic Readout HUD (Top Right of Map) -->
-            <div id="map-telemetry-hud" style="position: absolute; top: 12px; right: 12px; z-index: 1000; background: rgba(11, 29, 58, 0.88); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #ffffff; padding: 10px 14px; border-radius: 10px; font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.15); max-width: 290px;">
+            <div id="map-telemetry-hud" class="map-hud-panel">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 4px;">
                 <strong style="color: #2fe0d0; display: flex; align-items: center; gap: 4px;">
                   <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2fe0d0;"></span>
@@ -658,7 +818,7 @@
             </div>
 
             <!-- Map Hint Bar (Bottom of Map) -->
-            <div style="position: absolute; bottom: 8px; left: 12px; z-index: 1000; background: rgba(255,255,255,0.92); backdrop-filter: blur(4px); color: #0b1d3a; padding: 4px 10px; border-radius: 6px; font-size: 0.74rem; font-weight: 500; border: 1px solid #cbd5e1;">
+            <div class="map-hint-bar">
               💡 <em>Click anywhere to drop marker • Drag marker to adjust • Click "Draw Boundary" to trace field</em>
             </div>
           </div>
@@ -693,11 +853,11 @@
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
                   <div>
-                    <label style="display: block; font-size: 0.82rem; font-weight: 600; color: #64748b; margin-bottom: 4px;">Latitude</label>
+                    <label style="display: block; font-size: 0.82rem; font-weight: 600; color: #64748b; margin-bottom: 4px;" data-i18n="common.latitude">Latitude</label>
                     <input type="number" step="any" id="modal-lat" readonly style="width: 100%; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;" />
                   </div>
                   <div>
-                    <label style="display: block; font-size: 0.82rem; font-weight: 600; color: #64748b; margin-bottom: 4px;">Longitude</label>
+                    <label style="display: block; font-size: 0.82rem; font-weight: 600; color: #64748b; margin-bottom: 4px;" data-i18n="common.longitude">Longitude</label>
                     <input type="number" step="any" id="modal-lng" readonly style="width: 100%; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.85rem; box-sizing: border-box;" />
                   </div>
                 </div>
@@ -718,25 +878,42 @@
       <!-- PANE 6: MANDI MARKET INTELLIGENCE -->
       <section class="module-pane" id="pane-market">
         <div class="dash-panel">
-          <div class="panel-header">
+          <div class="panel-header" style="flex-wrap: wrap; gap: 12px;">
             <div>
               <h3 class="panel-title" data-i18n="market.title">APMC Mandi Commodity Market Intelligence</h3>
-              <p style="color: #64748b; font-size: 0.88rem; margin-top: 4px;" data-i18n="market.desc">
+              <p style="color: var(--text-muted); font-size: 0.88rem; margin-top: 4px;" data-i18n="market.desc">
                 Verified agricultural commodity transactions from official APMC market bulletins.
               </p>
             </div>
-            <span class="data-source-badge" data-i18n="market.badge_agmarknet">Agmarknet GoI</span>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span class="farm-tag" id="market-location-pill">
+                <span>📍</span>
+                <span data-i18n="market.detecting_location">Detecting local markets...</span>
+              </span>
+              <span class="data-source-badge" id="market-source-badge" data-i18n="market.badge_agmarknet">Agmarknet GoI</span>
+              <button type="button" id="btn-refresh-mandi" class="btn-geo-secondary" style="padding: 6px 14px; font-size: 0.82rem;" data-i18n="market.btn_refresh">
+                🔄 Refresh Live Rates
+              </button>
+            </div>
           </div>
 
-          <div style="margin-bottom: 20px; display: flex; gap: 12px; align-items: center;">
+          <div style="margin-bottom: 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
             <label style="font-weight: 600; font-size: 0.9rem;" data-i18n="market.label_commodity">Select Commodity:</label>
-            <select id="dash-market-commodity" style="padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;">
-              <option value="Wheat">Wheat</option>
-              <option value="Rice">Rice</option>
-              <option value="Cotton">Cotton</option>
-              <option value="Maize">Maize</option>
-              <option value="Tomato">Tomato</option>
-              <option value="Chickpea">Chickpea</option>
+            <select id="dash-market-commodity" style="padding: 8px 14px; border: 1px solid var(--border-strong); border-radius: 10px; font-size: 0.95rem;">
+              <option value="Wheat" data-i18n="market.crop_wheat">Wheat</option>
+              <option value="Maize" data-i18n="market.crop_maize">Maize</option>
+              <option value="Jowar (Sorghum)" data-i18n="market.crop_jowar">Jowar (Sorghum)</option>
+              <option value="Rice (Paddy)" data-i18n="market.crop_rice">Rice (Paddy)</option>
+              <option value="Onion" data-i18n="market.crop_onion">Onion</option>
+              <option value="Potato" data-i18n="market.crop_potato">Potato</option>
+              <option value="Tomato" data-i18n="market.crop_tomato">Tomato</option>
+              <option value="Dry Chillies" data-i18n="market.crop_chillies">Dry Chillies</option>
+              <option value="Groundnut" data-i18n="market.crop_groundnut">Groundnut</option>
+              <option value="Soyabean" data-i18n="market.crop_soyabean">Soyabean</option>
+              <option value="Bengal Gram (Chana)" data-i18n="market.crop_chana">Bengal Gram (Chana)</option>
+              <option value="Green Gram (Moong)" data-i18n="market.crop_moong">Green Gram (Moong)</option>
+              <option value="Red Gram (Tur)" data-i18n="market.crop_tur">Red Gram (Tur)</option>
+              <option value="Cotton" data-i18n="market.crop_cotton">Cotton</option>
             </select>
           </div>
 
@@ -749,43 +926,34 @@
       <!-- PANE 7: FARMER COMMUNITY -->
       <section class="module-pane" id="pane-community">
         <div class="dash-panel">
-          <div class="panel-header">
+          <div class="panel-header" style="flex-wrap: wrap; gap: 12px;">
             <div>
               <h3 class="panel-title" data-i18n="community.title">Farmer Discussion & Knowledge Exchange</h3>
-              <p style="color: #64748b; font-size: 0.88rem; margin-top: 4px;" data-i18n="community.desc">
+              <p style="color: var(--text-muted); font-size: 0.88rem; margin-top: 4px;" data-i18n="community.desc">
                 Direct peer-to-peer discussions, pest advisories, and field observations stored in database.
               </p>
             </div>
-            <button class="btn-geo-primary" id="dash-btn-open-post" style="font-size: 0.85rem; padding: 6px 14px;" data-i18n="community.btn_new">
-              ✏️ New Discussion
-            </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <button type="button" class="btn-geo-secondary" id="dash-btn-refresh-community" style="font-size: 0.85rem; padding: 7px 14px;" data-i18n="community.btn_refresh">
+                🔄 Refresh
+              </button>
+              <button type="button" class="btn-geo-primary" id="dash-btn-open-post" style="font-size: 0.85rem; padding: 7px 16px;" data-i18n="community.btn_new">
+                ✏️ New Discussion
+              </button>
+            </div>
           </div>
 
-          <!-- New Post Form Box -->
-          <div id="dash-new-post-form" style="display: none; padding: 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 24px;">
-            <h4 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px;" data-i18n="community.modal_title">Create Community Post</h4>
-            <div style="margin-bottom: 12px;">
-              <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;" data-i18n="community.label_cat">Category</label>
-              <select id="dash-post-category" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px;">
-                <option value="general" data-i18n="community.cat_general">General Farming</option>
-                <option value="soil_health" data-i18n="community.cat_soil">Soil Health</option>
-                <option value="crop_advice" data-i18n="community.cat_crop">Crop Advice</option>
-                <option value="pest_control" data-i18n="community.cat_pest">Pest & Disease Control</option>
-                <option value="market" data-i18n="community.cat_market">Market & Mandi</option>
-              </select>
+          <!-- Category Filter Chips & Search -->
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
+            <div id="community-filter-chips" style="display: flex; gap: 6px; flex-wrap: wrap;">
+              <button type="button" class="chat-quick-chip active" data-cat="all" data-i18n="community.cat_all">All Topics</button>
+              <button type="button" class="chat-quick-chip" data-cat="soil_health" data-i18n="community.cat_soil">Soil Health</button>
+              <button type="button" class="chat-quick-chip" data-cat="pest_alert" data-i18n="community.cat_pest">Pest &amp; Disease</button>
+              <button type="button" class="chat-quick-chip" data-cat="crop_advisory" data-i18n="community.cat_crop">Crop Advisory</button>
+              <button type="button" class="chat-quick-chip" data-cat="mandi_market" data-i18n="community.cat_market">Mandi &amp; Market</button>
+              <button type="button" class="chat-quick-chip" data-cat="irrigation" data-i18n="community.cat_irrigation">Irrigation</button>
             </div>
-            <div style="margin-bottom: 12px;">
-              <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;" data-i18n="community.label_post_title">Post Title</label>
-              <input type="text" id="dash-post-title" data-i18n-placeholder="community.placeholder_title" placeholder="e.g. Managing yellow rust symptoms in wheat" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px;" />
-            </div>
-            <div style="margin-bottom: 16px;">
-              <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;" data-i18n="community.label_content">Discussion Content</label>
-              <textarea id="dash-post-content" rows="4" data-i18n-placeholder="community.placeholder_content" placeholder="Share your field observation, question, or technique..." style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: inherit;"></textarea>
-            </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px;">
-              <button class="btn-geo-secondary" id="dash-btn-cancel-post">Cancel</button>
-              <button class="btn-geo-primary" id="dash-btn-submit-post" data-i18n="community.btn_publish">Publish Post</button>
-            </div>
+            <input type="text" id="dash-community-search" data-i18n-placeholder="community.search_placeholder" placeholder="Search discussions..." style="min-width: 210px; padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 0.86rem;" />
           </div>
 
           <div id="dash-community-feed">
@@ -819,46 +987,46 @@
                 <span class="status-dot"></span>
                 <span id="ai-status-label" data-i18n="assistant.status_cloud">Cloud AI: Qwen3 Grounded</span>
               </div>
-              <span id="webgpu-status-indicator" class="ai-webgpu-pill">
+              <span id="webgpu-status-indicator" class="ai-webgpu-pill" data-i18n="assistant.webgpu_checking">
                 WebGPU: Checking...
               </span>
 
               <div class="ai-settings-anchor">
-                <button type="button" class="ai-settings-icon-btn" id="btn-ai-settings-toggle" title="AI Engine & Offline Model Settings" aria-label="AI Settings">
+                <button type="button" class="ai-settings-icon-btn" id="btn-ai-settings-toggle" data-i18n-title="assistant.settings_btn" title="AI Engine & Offline Model Settings" aria-label="AI Settings">
                   ⚙️
                 </button>
 
                 <!-- Clean Settings Popover -->
                 <div id="ai-settings-popover" class="ai-settings-popover" style="display: none;">
                   <div class="ai-popover-header">
-                    <strong>Offline Gemma 4 E2B &amp; Runtime</strong>
+                    <strong data-i18n="assistant.popover_title">Offline Gemma 4 E2B &amp; Runtime</strong>
                     <button type="button" id="btn-close-ai-popover" style="background:none;border:none;cursor:pointer;color:#64748b;font-size:1rem;">✕</button>
                   </div>
 
                   <div id="offline-ai-banner" class="ai-popover-section">
-                    <div id="offline-banner-title" style="font-weight:700;font-size:0.86rem;color:#0f172a;margin-bottom:4px;">⚡ On-Device Gemma 4 E2B (LiteRT-LM WebGPU)</div>
-                    <div id="offline-model-meta" style="font-size:0.78rem;color:#475569;line-height:1.45;margin-bottom:10px;">
+                    <div id="offline-banner-title" style="font-weight:700;font-size:0.86rem;color:#0f172a;margin-bottom:4px;" data-i18n="assistant.offline_banner_title">⚡ On-Device Gemma 4 E2B (LiteRT-LM WebGPU)</div>
+                    <div id="offline-model-meta" style="font-size:0.78rem;color:#475569;line-height:1.45;margin-bottom:10px;" data-i18n="assistant.offline_status_checking">
                       Status: Checking cached models in IndexedDB...
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;" id="offline-banner-actions">
-                      <button type="button" class="btn-geo-primary" id="btn-download-gemma" style="padding:7px 14px;font-size:0.8rem;">
+                      <button type="button" class="btn-geo-primary" id="btn-download-gemma" style="padding:7px 14px;font-size:0.8rem;" data-i18n="assistant.btn_download_gemma">
                         Download Gemma 4 E2B
                       </button>
-                      <button type="button" class="btn-geo-secondary" id="btn-clear-gemma-cache" style="padding:7px 12px;font-size:0.8rem;display:none;">
+                      <button type="button" class="btn-geo-secondary" id="btn-clear-gemma-cache" style="padding:7px 12px;font-size:0.8rem;display:none;" data-i18n="assistant.btn_clear_cache">
                         Clear Cache
                       </button>
                     </div>
-                    <div id="offline-fallback-notice" style="display:none;margin-top:8px;padding:8px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:8px;font-size:0.76rem;color:#854d0e;">
+                    <div id="offline-fallback-notice" style="display:none;margin-top:8px;padding:8px 10px;background:#fefce8;border:1px solid #fef08a;border-radius:8px;font-size:0.76rem;color:#854d0e;" data-i18n="assistant.webgpu_unsupported_note">
                       WebGPU unsupported in this browser. Offline Deterministic Agronomy Engine is active.
                     </div>
                   </div>
 
                   <div class="ai-popover-section" style="border-top:1px solid #e2e8f0;padding-top:12px;margin-top:12px;">
-                    <label style="display:block;font-size:0.76rem;font-weight:600;color:#475569;margin-bottom:5px;">Gemma 4 E2B .litertlm URL</label>
+                    <label style="display:block;font-size:0.76rem;font-weight:600;color:#475569;margin-bottom:5px;" data-i18n="assistant.gemma_url_label">Gemma 4 E2B .litertlm URL</label>
                     <input type="text" id="input-model-provider-url" style="width:100%;padding:7px 10px;font-size:0.78rem;border-radius:8px;border:1px solid #cbd5e1;margin-bottom:8px;" value="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/model.litertlm" />
                     <div style="display:flex;gap:8px;align-items:center;">
-                      <button type="button" class="btn-geo-primary" id="btn-save-model-url" style="padding:5px 12px;font-size:0.76rem;">Save</button>
-                      <button type="button" class="btn-geo-secondary" id="btn-reset-model-url" style="padding:5px 10px;font-size:0.76rem;">Reset</button>
+                      <button type="button" class="btn-geo-primary" id="btn-save-model-url" style="padding:5px 12px;font-size:0.76rem;" data-i18n="common.save">Save</button>
+                      <button type="button" class="btn-geo-secondary" id="btn-reset-model-url" style="padding:5px 10px;font-size:0.76rem;" data-i18n="common.reset">Reset</button>
                       <span id="save-model-url-status" style="font-size:0.74rem;color:#10b981;font-weight:600;"></span>
                     </div>
                   </div>
@@ -897,8 +1065,8 @@
             <div id="dash-chat-camera-strip" style="display:none; padding:10px 18px; background:#f8fafc; border-top:1px solid #e2e8f0; align-items:center; gap:12px; flex-wrap:wrap;">
               <video id="dash-chat-video" autoplay playsinline muted style="width:180px; height:120px; border-radius:10px; object-fit:cover; background:#0b1d3a;"></video>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="button" class="btn-geo-primary" id="dash-chat-cam-snap" style="padding:7px 14px; font-size:0.82rem;">⚡ Capture Leaf</button>
-                <button type="button" class="btn-geo-secondary" id="dash-chat-cam-cancel" style="padding:7px 12px; font-size:0.82rem;">✕ Close Camera</button>
+                <button type="button" class="btn-geo-primary" id="dash-chat-cam-snap" style="padding:7px 14px; font-size:0.82rem;" data-i18n="assistant.capture_leaf">⚡ Capture Leaf</button>
+                <button type="button" class="btn-geo-secondary" id="dash-chat-cam-cancel" style="padding:7px 12px; font-size:0.82rem;" data-i18n="assistant.close_camera">✕ Close Camera</button>
               </div>
             </div>
 
@@ -908,7 +1076,7 @@
                 <img id="dash-chat-attach-thumb" class="chat-attach-thumb" alt="Attached photo preview" />
                 <div>
                   <div id="dash-chat-attach-name" style="font-weight:600; max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">leaf-photo.jpg</div>
-                  <button type="button" id="dash-chat-attach-mode" class="chat-attach-mode-btn" title="Switch between Infection Diagnosis and Soil NPK">🩺 Infection Scan</button>
+                  <button type="button" id="dash-chat-attach-mode" class="chat-attach-mode-btn" title="Switch between Infection Diagnosis and Soil NPK" data-i18n="assistant.mode_disease">🩺 Infection Scan</button>
                 </div>
                 <button type="button" id="dash-chat-attach-remove" class="chat-attach-remove" title="Remove attachment">✕</button>
               </div>
@@ -917,6 +1085,7 @@
             <!-- Smart Crop-Aware Input Bar + Photo Upload/Capture/Paste -->
             <div class="chat-input-bar">
               <input type="file" id="dash-chat-photo-file" accept="image/jpeg,image/png,image/webp" style="display: none;" />
+              <input type="file" id="dash-chat-cam-file" accept="image/*" capture="environment" style="display: none;" />
               <button type="button" class="chat-photo-btn" id="dash-btn-chat-photo" data-i18n-title="assistant.attach_title" title="Attach or Paste Leaf/Soil Photo">
                 📎
               </button>
@@ -932,32 +1101,77 @@
 
       <!-- PANE 9: USER PROFILE & SETTINGS -->
       <section class="module-pane" id="pane-profile">
-        <div class="dash-panel" style="max-width: 680px;">
-          <div class="panel-header">
-            <h3 class="panel-title" data-i18n="settings.profile_title">Farmer Profile & Account Settings</h3>
-            <span class="data-source-badge" data-i18n="settings.badge_auth">Authenticated Account</span>
-          </div>
-          <div style="padding: 24px; background: #fafbfc; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 20px;">
+        <div class="profile-bento-grid">
+          <div class="dash-panel">
+            <div class="panel-header">
+              <h3 class="panel-title" data-i18n="settings.profile_title">Farmer Profile & Account Settings</h3>
+              <span class="data-source-badge" data-i18n="settings.badge_auth">Authenticated Account</span>
+            </div>
+            <div class="profile-summary-card" style="margin-bottom: 0;">
             <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 20px;">
               <div class="user-avatar user-avatar-initial" style="width: 56px; height: 56px; font-size: 1.5rem;">F</div>
               <div>
                 <h3 class="user-name-display" style="font-size: 1.25rem; font-weight: 700;">Farmer Member</h3>
-                <div class="user-email-display" style="color: #64748b;">farmer@geosense.org</div>
+                <div class="user-email-display" style="color: var(--text-muted);">farmer@geosense.org</div>
               </div>
             </div>
 
-            <div style="display: flex; gap: 10px; margin-bottom: 16px;">
-              <span class="farm-tag" style="background: #e0e7ff; color: #4338ca;" data-i18n="settings.role_farmer">Role: Farmer</span>
-              <span class="farm-tag user-region-display" data-i18n="settings.region_default">Farm: Karnataka / Punjab</span>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;">
+              <span class="farm-tag" id="profile-role-badge" style="background: rgba(91, 124, 240, 0.14); color: var(--accent-blue);">Role: Farmer</span>
+              <span class="farm-tag user-region-display">Farm: Detecting location...</span>
             </div>
 
-            <p style="font-size: 0.88rem; color: #64748b; line-height: 1.5;" data-i18n="settings.sync_desc">
+            <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.55;" data-i18n="settings.sync_desc">
               Your profile is verified and synchronized with Supabase PostgreSQL and Row Level Security. All submitted soil tests, crop recommendations, and irrigation logs are linked directly to your authenticated account ID.
             </p>
+            <button type="button" id="btn-header-edit-profile" class="btn-geo-primary" style="margin-top: 16px; padding: 10px 20px; font-size: 0.9rem; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
+              <span data-i18n="header.edit_profile">✏️ Edit Profile</span>
+            </button>
+          </div>
+          </div>
+
+          <div class="profile-settings-stack">
+          <!-- DEDICATED THEME & APPEARANCE SETTINGS CARD -->
+          <div class="theme-settings-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+              <h4 style="font-size: 1.05rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px;">
+                <span data-i18n="settings.theme_title">🎨 Appearance & Theme</span>
+              </h4>
+              <span class="data-source-badge live" data-i18n="settings.badge_active">Active Preference</span>
+            </div>
+            <p style="font-size: 0.86rem; color: var(--text-muted); line-height: 1.5; margin-bottom: 18px;" data-i18n="settings.theme_desc">
+              Switch between crisp Daylight mode for outdoor field legibility and Dark Cockpit mode for low-light comfort.
+            </p>
+
+            <div class="lang-selection-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+              <label class="lang-card-option theme-card-option">
+                <input type="radio" name="dash_theme" value="light" style="margin-top: 3px; accent-color: #2563eb; cursor: pointer; transform: scale(1.15);">
+                <div>
+                  <div style="font-weight: 700; font-size: 0.95rem;" data-i18n="settings.theme_light">☀️ Light Mode</div>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);" data-i18n="settings.theme_light_sub">Bright Daylight Clarity</div>
+                </div>
+              </label>
+
+              <label class="lang-card-option theme-card-option">
+                <input type="radio" name="dash_theme" value="dark" style="margin-top: 3px; accent-color: #2563eb; cursor: pointer; transform: scale(1.15);">
+                <div>
+                  <div style="font-weight: 700; font-size: 0.95rem;" data-i18n="settings.theme_dark">🌙 Dark Mode</div>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);" data-i18n="settings.theme_dark_sub">Obsidian Low-Light Comfort</div>
+                </div>
+              </label>
+
+              <label class="lang-card-option theme-card-option">
+                <input type="radio" name="dash_theme" value="system" style="margin-top: 3px; accent-color: #2563eb; cursor: pointer; transform: scale(1.15);">
+                <div>
+                  <div style="font-weight: 700; font-size: 0.95rem;" data-i18n="settings.theme_system">💻 System Auto</div>
+                  <div style="font-size: 0.76rem; color: var(--text-muted);" data-i18n="settings.theme_system_sub">Match Device Preference</div>
+                </div>
+              </label>
+            </div>
           </div>
 
           <!-- DEDICATED LANGUAGE & LOCALIZATION SETTINGS CARD -->
-          <div class="lang-settings-card" style="padding: 24px; background: #ffffff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 4px rgba(0,0,0,0.04);">
+          <div class="lang-settings-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
               <h4 style="font-size: 1.05rem; font-weight: 700; color: #0f172a; margin: 0; display: flex; align-items: center; gap: 8px;">
                 <span data-i18n="settings.language_title">🌐 Language & Regional Settings</span>
@@ -997,13 +1211,249 @@
                 </div>
               </label>
 
+              <!-- Marathi Option -->
+              <label class="lang-card-option" style="display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 2px solid #e2e8f0; border-radius: 10px; cursor: pointer; transition: all 0.2s ease;">
+                <input type="radio" name="dash_lang" value="mr" style="margin-top: 3px; accent-color: #2563eb; cursor: pointer; transform: scale(1.15);">
+                <div>
+                  <div style="font-weight: 700; font-size: 0.95rem; color: #0f172a;" data-i18n="settings.lang_mr">मराठी (Marathi)</div>
+                  <div style="font-size: 0.76rem; color: #64748b;" data-i18n="settings.lang_mr_sub">महाराष्ट्र शेतकरी संपर्क</div>
+                </div>
+              </label>
+
             </div>
+          </div>
           </div>
         </div>
       </section>
 
     </div>
   </main>
+
+  <!-- NEW COMMUNITY DISCUSSION MODAL (TOP-LEVEL VIEWPORT CENTERED) -->
+  <div id="dash-new-post-form" class="community-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="community-modal-heading">
+    <div class="community-modal-card">
+      <div class="community-modal-head">
+        <div>
+          <span class="guide-badge" data-i18n="nav.community">💬 Farmer Community</span>
+          <h4 id="community-modal-heading" data-i18n="community.modal_title">Create Community Post</h4>
+        </div>
+        <button type="button" id="dash-btn-close-post-modal" class="mobile-sidebar-close" style="display: inline-flex;" aria-label="Close">✕</button>
+      </div>
+
+      <div class="setup-field" style="margin-bottom: 14px;">
+        <label for="dash-post-category" data-i18n="community.label_cat">Category</label>
+        <select id="dash-post-category">
+          <option value="soil_health" data-i18n="community.cat_soil">Soil Health</option>
+          <option value="pest_alert" data-i18n="community.cat_pest">Pest &amp; Disease</option>
+          <option value="crop_advisory" data-i18n="community.cat_crop">Crop Advisory</option>
+          <option value="mandi_market" data-i18n="community.cat_market">Mandi &amp; Market</option>
+          <option value="irrigation" data-i18n="community.cat_irrigation">Irrigation</option>
+        </select>
+      </div>
+
+      <div class="setup-field" style="margin-bottom: 14px;">
+        <label for="dash-post-title" data-i18n="community.label_post_title">Topic Title</label>
+        <input type="text" id="dash-post-title" data-i18n-placeholder="community.placeholder_title" placeholder="e.g. Managing yellow rust symptoms in wheat" />
+      </div>
+
+      <div class="setup-field" style="margin-bottom: 20px;">
+        <label for="dash-post-content" data-i18n="community.label_content">Observation / Question</label>
+        <textarea id="dash-post-content" rows="4" data-i18n-placeholder="community.placeholder_content" placeholder="Share your field observation, question, or technique..." style="width: 100%; padding: 11px 14px; border-radius: 12px; resize: vertical; font-family: inherit;"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border-color);">
+        <button type="button" class="btn-geo-secondary" id="dash-btn-cancel-post" data-i18n="weather.btn_cancel">Cancel</button>
+        <button type="button" class="btn-geo-npk" id="dash-btn-submit-post" data-i18n="community.btn_publish">🚀 Publish Post</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- POST-LOGIN LIQUID-GLASS FARMER PROFILE SETUP OVERLAY -->
+  <div id="profile-setup-overlay" class="profile-setup-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+    <canvas id="setup-gradient-wave-bg" class="setup-gradient-wave-canvas" aria-hidden="true"></canvas>
+    <div class="setup-glass-card setup-split-shell">
+      <aside class="setup-aside-rail">
+        <div class="setup-rail-brand">
+          <svg width="28" height="28" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="44" height="44" rx="13" fill="#1e3a8a"/>
+            <path d="M34 16 C29 9 17 10 12 17 C6 25 8 36 18 40 C27 43 37 38 37 28 L23 28" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="23" cy="28" r="3" fill="#38bdf8"/>
+          </svg>
+          <span>Geosense</span>
+        </div>
+        <h2 id="setup-modal-title" data-i18n="setup.title">Complete Your Farmer Profile</h2>
+        <p class="setup-rail-sub" data-i18n="setup.subtitle">Tailor live weather, local APMC Mandi rates, soil NPK thresholds, and Geo AI advisories to your exact farm.</p>
+
+        <ul class="setup-checklist">
+          <li>
+            <span class="setup-check-dot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+            <span>Hyper-local Open-Meteo telemetry</span>
+          </li>
+          <li>
+            <span class="setup-check-dot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+            <span>District APMC Mandi commodity rates</span>
+          </li>
+          <li>
+            <span class="setup-check-dot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+            <span>Soil-calibrated NPK &amp; Geo AI</span>
+          </li>
+        </ul>
+      </aside>
+
+      <div class="setup-form-pane">
+        <div class="setup-form-top">
+          <span class="setup-step-pill">Farm Onboarding</span>
+          <button type="button" id="btn-setup-cancel" class="mobile-sidebar-close" style="display: none;" aria-label="Close">✕</button>
+        </div>
+
+        <div id="setup-error-msg" style="display: none; padding: 10px 14px; border-radius: 10px; background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.45); color: #ef4444; font-size: 0.86rem; font-weight: 600; margin-bottom: 14px;"></div>
+
+        <form id="farmer-setup-form" onsubmit="return false;">
+        <div class="setup-grid-2">
+          <div class="setup-field">
+            <label for="setup-full-name" data-i18n="setup.label_name">Full Name *</label>
+            <input type="text" id="setup-full-name" required data-i18n-placeholder="setup.placeholder_name" placeholder="e.g. Ravi Patil" />
+          </div>
+          <div class="setup-field">
+            <label for="setup-mobile-number" data-i18n="setup.label_mobile">Mobile Number (+91) *</label>
+            <div class="setup-mobile-group">
+              <span class="setup-prefix">+91</span>
+              <input type="tel" id="setup-mobile-number" maxlength="10" inputmode="numeric" required data-i18n-placeholder="setup.placeholder_mobile" placeholder="10-digit mobile number" />
+            </div>
+          </div>
+        </div>
+
+        <div class="setup-location-bar">
+          <span style="font-size: 0.85rem; font-weight: 700;" data-i18n="setup.label_location">Place / Farm Location *</span>
+          <button type="button" id="btn-setup-gps" class="btn-geo-secondary" style="padding: 6px 12px; font-size: 0.8rem;" data-i18n="setup.btn_gps">
+            📍 Use Live GPS Location
+          </button>
+        </div>
+        <div id="setup-gps-status" style="font-size: 0.78rem; color: var(--accent-teal); margin-bottom: 8px; display: none;"></div>
+
+        <div class="setup-grid-3">
+          <div class="setup-field">
+            <label for="setup-village" data-i18n="setup.label_village">Village / City *</label>
+            <input type="text" id="setup-village" required data-i18n-placeholder="setup.placeholder_village" placeholder="e.g. Hubballi" />
+          </div>
+          <div class="setup-field">
+            <label for="setup-district" data-i18n="setup.label_district">District *</label>
+            <input type="text" id="setup-district" required data-i18n-placeholder="setup.placeholder_district" placeholder="e.g. Dharwad" />
+          </div>
+          <div class="setup-field">
+            <label for="setup-state" data-i18n="setup.label_state">State *</label>
+            <input type="text" id="setup-state" required data-i18n-placeholder="setup.placeholder_state" placeholder="e.g. Karnataka" />
+          </div>
+        </div>
+
+        <div class="setup-grid-2" style="margin-top: 12px;">
+          <div class="setup-field">
+            <label for="setup-farm-area" data-i18n="setup.label_area">Farm Land Area (Acres) *</label>
+            <input type="number" id="setup-farm-area" step="0.1" min="0.1" value="2.5" required />
+          </div>
+          <div class="setup-field">
+            <label for="setup-soil-type" data-i18n="setup.label_soil">Soil Type *</label>
+            <select id="setup-soil-type" required>
+              <option value="Black Cotton (Vertisol)" data-i18n="setup.soil_black">Black Cotton (Vertisol)</option>
+              <option value="Red Laterite" data-i18n="setup.soil_red">Red Laterite</option>
+              <option value="Alluvial" data-i18n="setup.soil_alluvial">Alluvial</option>
+              <option value="Sandy Loam" data-i18n="setup.soil_sandy">Sandy Loam</option>
+              <option value="Clay Loam" data-i18n="setup.soil_clay">Clay Loam</option>
+            </select>
+          </div>
+          <div class="setup-field">
+            <label for="setup-primary-crop" data-i18n="setup.label_crop">Primary Crop *</label>
+            <select id="setup-primary-crop" required>
+              <option value="Wheat" data-i18n="market.crop_wheat">Wheat</option>
+              <option value="Maize" data-i18n="market.crop_maize">Maize</option>
+              <option value="Jowar (Sorghum)" data-i18n="market.crop_jowar">Jowar (Sorghum)</option>
+              <option value="Rice (Paddy)" data-i18n="market.crop_rice">Rice (Paddy)</option>
+              <option value="Cotton" data-i18n="market.crop_cotton">Cotton</option>
+              <option value="Onion" data-i18n="market.crop_onion">Onion</option>
+              <option value="Tomato" data-i18n="market.crop_tomato">Tomato</option>
+              <option value="Dry Chillies" data-i18n="market.crop_chillies">Dry Chillies</option>
+              <option value="Groundnut" data-i18n="market.crop_groundnut">Groundnut</option>
+              <option value="Sugarcane" data-i18n="setup.crop_sugarcane">Sugarcane</option>
+            </select>
+          </div>
+          <div class="setup-field">
+            <label for="setup-irrigation-type" data-i18n="setup.label_irrigation">Irrigation Source *</label>
+            <select id="setup-irrigation-type" required>
+              <option value="Rainfed" data-i18n="setup.irrig_rainfed">Rainfed</option>
+              <option value="Drip Irrigation" data-i18n="setup.irrig_drip">Drip Irrigation</option>
+              <option value="Sprinkler" data-i18n="setup.irrig_sprinkler">Sprinkler</option>
+              <option value="Borewell / Canal" data-i18n="setup.irrig_borewell">Borewell / Canal</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setup-grid-2" style="margin-top: 12px;">
+          <div class="setup-field">
+            <label for="setup-role">Role *</label>
+            <select id="setup-role" required>
+              <option value="farmer">Farmer</option>
+              <option value="agronomist">Agronomist / Advisor</option>
+              <option value="fpo">FPO / Cooperative</option>
+              <option value="researcher">Agricultural Researcher</option>
+            </select>
+          </div>
+        </div>
+
+        <input type="hidden" id="setup-lat" value="" />
+        <input type="hidden" id="setup-lon" value="" />
+
+        <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px;">
+          <button type="submit" id="btn-setup-submit" class="shiny-cta-btn">
+            <span class="shiny-cta-label">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              <span data-i18n="setup.btn_submit">Save Profile &amp; Launch Geosense Cockpit</span>
+            </span>
+            <span class="shiny-cta-border" aria-hidden="true"></span>
+          </button>
+        </div>
+      </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- CINEMATIC GSAP WELCOME ANIMATION OVERLAY (3.2s) -->
+  <div id="welcome-anim-overlay" class="welcome-anim-overlay" style="display: none;" aria-live="polite">
+    <canvas id="welcome-waves-bg" class="welcome-waves-canvas" aria-hidden="true"></canvas>
+    <button type="button" id="btn-welcome-skip" class="welcome-skip-btn" data-i18n="welcome.btn_skip">Skip →</button>
+
+    <div class="welcome-stage-inner welcome-glass-stage">
+      <div class="welcome-emblem-wrap">
+        <svg viewBox="0 0 64 64" width="76" height="76" fill="none">
+          <circle cx="32" cy="32" r="29" stroke="rgba(255,245,235,0.34)" stroke-width="1.5" />
+          <path id="welcome-svg-path" d="M32 48 C32 48 44 40 44 26 C44 17 37 12 32 10 C32 18 28 24 23 28 C18 32 32 48 32 48 Z" stroke="#2fe0d0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="rgba(47,224,208,0.18)" />
+        </svg>
+      </div>
+
+      <h1 id="welcome-greeting" class="welcome-greeting">Welcome to Geosense</h1>
+
+      <div class="welcome-badges-row">
+        <span class="welcome-glass-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span id="welcome-badge-loc">—</span>
+        </span>
+        <span class="welcome-glass-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/></svg>
+          <span id="welcome-badge-crop">—</span>
+        </span>
+        <span class="welcome-glass-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span id="welcome-badge-area">—</span>
+        </span>
+      </div>
+
+      <div class="welcome-progress-wrap">
+        <div class="welcome-progress-track">
+          <div id="welcome-progress-bar" class="welcome-progress-fill"></div>
+        </div>
+        <div id="welcome-status-text" class="welcome-status-text">Initializing Soil &amp; Crop AI...</div>
+      </div>
+    </div>
+  </div>
 
   <script src="js/api-client.js"></script>
   <script src="js/camera-service.js"></script>

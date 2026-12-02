@@ -34,6 +34,31 @@
       -moz-osx-font-smoothing: grayscale;
       overflow-x: hidden;
       width: 100%;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button, a, select, input {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html:lang(hi) body,
+    html:lang(kn) body,
+    html:lang(mr) body {
+      line-height: 1.65;
+    }
+
+    html:lang(hi) .btn,
+    html:lang(kn) .btn,
+    html:lang(mr) .btn,
+    html:lang(hi) .nav-links a,
+    html:lang(kn) .nav-links a,
+    html:lang(mr) .nav-links a {
+      line-height: 1.55;
+      min-height: 40px;
+      height: auto;
+      padding-top: 8px;
+      padding-bottom: 8px;
     }
 
     a {
@@ -104,8 +129,6 @@
       z-index: -2;
       overflow: hidden;
       background: rgba(255, 255, 255, 0.08);
-      -webkit-backdrop-filter: blur(12px) saturate(140%);
-      backdrop-filter: blur(12px) saturate(140%);
       pointer-events: none;
     }
     .nimbus-water {
@@ -253,14 +276,87 @@
       transform: translateY(1px);
     }
 
+    .nav-lang-picker.is-open .nav-lang-chevron {
+      stroke: #0ea5e9;
+      transform: rotate(180deg);
+    }
+
     #landing-lang-select {
       position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
+      width: 1px;
+      height: 1px;
       opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .nav-lang-menu {
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      min-width: 185px;
+      padding: 6px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.90);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+      backdrop-filter: blur(14px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      box-shadow: 0 18px 40px -12px rgba(11, 29, 58, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 999;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .nav-lang-picker.is-open .nav-lang-menu {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .nav-lang-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 11px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
       cursor: pointer;
-      font-size: 14px;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-lang-option:hover {
+      background: rgba(14, 165, 233, 0.11);
+      color: #0284c7;
+    }
+
+    .nav-lang-option.is-selected {
+      background: rgba(14, 165, 233, 0.15);
+      color: #0369a1;
+      font-weight: 600;
+    }
+
+    .nav-lang-check {
+      opacity: 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0284c7;
+    }
+
+    .nav-lang-option.is-selected .nav-lang-check {
+      opacity: 1;
     }
 
     .login {
@@ -427,16 +523,26 @@
       position: absolute;
       top: 21.5vh;
       left: var(--gut);
+      right: var(--gut);
+      max-width: calc(100% - 2 * var(--gut));
       font-weight: 400;
       font-size: clamp(34px, 4.65vw, 70px);
-      line-height: 1.03;
+      line-height: 1.06;
       letter-spacing: -.035em;
-      white-space: nowrap;
+      white-space: normal;
       color: var(--ink);
       opacity: 0;
       transform: translateY(-100px);
       will-change: transform, opacity;
       animation: heroH1Entrance 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    html:lang(kn) .hero h1#h1,
+    html:lang(hi) .hero h1#h1,
+    html:lang(mr) .hero h1#h1 {
+      font-size: clamp(28px, 3.7vw, 54px);
+      line-height: 1.2;
+      letter-spacing: -0.015em;
     }
 
     @keyframes heroH1Entrance {
@@ -577,18 +683,16 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 5px 14px;
+      padding: 6px 15px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.40);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.60);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.88);
       font-size: 11.5px;
       font-weight: 600;
       letter-spacing: .04em;
-      color: #1a3353;
+      color: #0b1d3a;
       margin-bottom: clamp(12px, 1.8vh, 18px);
-      box-shadow: 0 4px 16px -4px rgba(11, 29, 58, 0.05);
+      box-shadow: 0 4px 16px -4px rgba(11, 29, 58, 0.06);
     }
 
     .telemetry-pill .live-dot {
@@ -613,27 +717,21 @@
     }
 
     .agro-card {
-      background: rgba(255, 255, 255, 0.40);
-      backdrop-filter: blur(16px) saturate(160%);
-      -webkit-backdrop-filter: blur(16px) saturate(160%);
-      border: 1px solid rgba(255, 255, 255, 0.65);
-      border-radius: 16px;
-      padding: 15px 16px;
-      box-shadow:
-        0 10px 28px -10px rgba(11, 29, 58, 0.07),
-        inset 0 1px 1px 0 rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.90);
+      border-radius: 18px;
+      padding: 16px 17px;
+      box-shadow: 0 10px 26px -10px rgba(11, 29, 58, 0.08);
       display: flex;
       flex-direction: column;
       text-align: left;
-      transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
     }
 
     .agro-card:hover {
-      transform: translateY(-2px);
-      background: rgba(255, 255, 255, 0.58);
-      box-shadow:
-        0 16px 34px -10px rgba(11, 29, 58, 0.12),
-        inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.95);
+      transform: translateY(-3px);
+      background: rgba(255, 255, 255, 0.90);
+      box-shadow: 0 16px 32px -10px rgba(11, 29, 58, 0.14);
     }
 
     .agro-card .card-head {
@@ -641,56 +739,46 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      margin-bottom: 7px;
+      margin-bottom: 10px;
     }
 
-    .agro-card .card-tag {
+    .agro-card .stage-num {
       font-size: 11px;
-      font-weight: 600;
-      letter-spacing: .03em;
-      text-transform: uppercase;
-      color: #445b7b;
+      font-weight: 700;
+      letter-spacing: .06em;
+      color: #1d4ed8;
+      background: rgba(59, 130, 246, 0.10);
+      border: 1px solid rgba(59, 130, 246, 0.20);
+      padding: 2px 8px;
+      border-radius: 999px;
     }
 
     .agro-card .card-badge {
       font-size: 10px;
       font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 5px;
-      background: rgba(91, 124, 240, 0.10);
-      color: #3b5ecc;
-      border: 1px solid rgba(91, 124, 240, 0.18);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.12);
+      color: #047857;
+      border: 1px solid rgba(16, 185, 129, 0.22);
       white-space: nowrap;
     }
 
-    .agro-card .card-badge.trend-up {
-      background: rgba(16, 185, 129, 0.12);
-      color: #059669;
-      border-color: rgba(16, 185, 129, 0.22);
-    }
-
-    .agro-card .card-metric {
-      font-size: clamp(21px, 2.1vw, 26px);
+    .agro-card .stage-title {
+      font-size: 16px;
       font-weight: 700;
-      letter-spacing: -.02em;
+      letter-spacing: -.015em;
       color: var(--ink);
-      line-height: 1.1;
-      margin-bottom: 3px;
-    }
-
-    .agro-card .card-metric .unit {
-      font-size: 12.5px;
-      font-weight: 500;
-      color: #556c8d;
-      margin-left: 3px;
+      line-height: 1.2;
+      margin-bottom: 5px;
     }
 
     .agro-card .card-desc {
       font-size: 12px;
       font-weight: 500;
-      color: #2b4263;
-      margin-bottom: 10px;
-      line-height: 1.25;
+      color: #365074;
+      margin-bottom: 12px;
+      line-height: 1.38;
     }
 
     .agro-card .card-meta {
@@ -699,17 +787,17 @@
       gap: 5px;
       margin-top: auto;
       padding-top: 9px;
-      border-top: 1px solid rgba(11, 29, 58, 0.06);
+      border-top: 1px solid rgba(11, 29, 58, 0.07);
     }
 
     .agro-card .card-meta span {
       font-size: 10.5px;
-      font-weight: 500;
-      color: #475f80;
-      background: rgba(255, 255, 255, 0.45);
-      padding: 2px 6px;
-      border-radius: 4px;
-      border: 1px solid rgba(11, 29, 58, 0.05);
+      font-weight: 600;
+      color: #1e3a5f;
+      background: rgba(232, 243, 251, 0.75);
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid rgba(11, 29, 58, 0.06);
     }
 
     /* Dark Split Section */
@@ -1123,6 +1211,96 @@
       }
     }
 
+    @media (max-width: 600px) {
+      .nav {
+        left: 10px;
+        right: 10px;
+        padding: 0 8px 0 12px;
+        height: 50px;
+      }
+      .brand svg {
+        width: 24px;
+        height: 24px;
+      }
+      .brand-name {
+        font-size: 14.5px;
+      }
+      .nav-lang-picker {
+        padding: 4px 8px;
+        gap: 4px;
+        margin-right: 2px;
+      }
+      .nav-lang-label {
+        font-size: 12px;
+      }
+      .nav .login {
+        font-size: 12.5px;
+        padding: 0 6px;
+      }
+      .navcta .btn {
+        width: 112px;
+        height: 36px;
+        padding: 0 32px 0 12px;
+        font-size: 12px;
+      }
+      .nav.on .navcta {
+        width: 112px;
+        margin-left: 4px;
+      }
+      .hero {
+        min-height: 580px;
+      }
+      .hero h1#h1 {
+        top: 112px;
+        font-size: clamp(22px, 6.4vw, 32px);
+      }
+      .hero .trust {
+        top: 43%;
+        right: 16px;
+        font-size: 14px;
+      }
+      .hero .logos {
+        top: 51%;
+        bottom: 100px;
+      }
+      .hero .cta-wrap {
+        bottom: 24px;
+      }
+      .btn.lg {
+        height: 52px;
+        padding: 0 50px 0 20px;
+        font-size: 15px;
+      }
+      .marketing-section {
+        padding: 56px 16px;
+      }
+      .features-grid,
+      .solutions-grid,
+      .footer-top {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .feature-card,
+      .solution-card {
+        padding: 22px 18px;
+      }
+      .footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .splash-skip-btn {
+        bottom: 18px;
+        right: 16px;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .brand-name {
+        display: none;
+      }
+    }
+
     /* Liquid Glass Logo Reveal Splash Overlay */
     #glass-splash-overlay {
       position: fixed;
@@ -1145,15 +1323,13 @@
       font-size: 12px;
       font-weight: 500;
       letter-spacing: 0.04em;
-      color: rgba(11, 29, 58, 0.50);
-      background: rgba(255, 255, 255, 0.65);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.85);
+      color: rgba(11, 29, 58, 0.65);
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.95);
       padding: 6px 14px;
       border-radius: 999px;
       pointer-events: auto;
-      transition: all 0.2s ease;
+      transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
       box-shadow: 0 4px 16px -4px rgba(11, 29, 58, 0.08);
     }
 
@@ -1163,12 +1339,13 @@
       transform: translateY(-1px);
     }
   </style>
+  <script src="js/anti-inspect.js" defer></script>
 </head>
 <body>
   <!-- Liquid Glass Logo Reveal Startup Screen -->
-  <div id="glass-splash-overlay">
+    <div id="glass-splash-overlay">
     <canvas></canvas>
-    <div class="splash-skip-btn">&#x2715; Skip Intro</div>
+    <div class="splash-skip-btn" data-i18n="landing.skip_intro">&#x2715; Skip Intro</div>
   </div>
 
   <!-- Atmosphere with 96x60 canvas -->
@@ -1217,14 +1394,33 @@
           <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
         </svg>
         <span class="nav-lang-label" id="nav-lang-display">English</span>
-        <select id="landing-lang-select" aria-label="Select Language">
+        <select id="landing-lang-select" aria-label="Select Language" tabindex="-1">
           <option value="en">English</option>
           <option value="hi">हिन्दी (Hindi)</option>
           <option value="kn">ಕನ್ನಡ (Kannada)</option>
+          <option value="mr">मराठी (Marathi)</option>
         </select>
         <svg class="nav-lang-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
+        <div class="nav-lang-menu" id="nav-lang-menu" role="listbox" aria-label="Select Language">
+          <button type="button" class="nav-lang-option is-selected" data-lang="en" role="option" aria-selected="true">
+            <span>English</span>
+            <span class="nav-lang-check" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" class="nav-lang-option" data-lang="hi" role="option" aria-selected="false">
+            <span>हिन्दी (Hindi)</span>
+            <span class="nav-lang-check" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" class="nav-lang-option" data-lang="kn" role="option" aria-selected="false">
+            <span>ಕನ್ನಡ (Kannada)</span>
+            <span class="nav-lang-check" aria-hidden="true">✓</span>
+          </button>
+          <button type="button" class="nav-lang-option" data-lang="mr" role="option" aria-selected="false">
+            <span>मराठी (Marathi)</span>
+            <span class="nav-lang-check" aria-hidden="true">✓</span>
+          </button>
+        </div>
       </div>
 
       <a href="/login" class="login" id="nav-login-btn" data-i18n="landing.nav_login">Login</a>
@@ -1327,73 +1523,73 @@
       <div class="pin">
         <p id="stmt" data-i18n-html="landing.stmt_text">Geo is an AI agronomist<br>that analyzes soil health, predicts optimum crops,<br>calculates precision irrigation, tracks mandi prices,<br>and guides farmers every step from seed to harvest</p>
 
-        <!-- Live Agro-Telemetry Intelligence Deck -->
+        <!-- Seed-to-Harvest AI Workflow Deck -->
         <div class="agro-telemetry-deck" id="agro-deck">
           <div class="telemetry-pill">
             <span class="live-dot"></span>
-            <span data-i18n="landing.telemetry_pill">LIVE FIELD TELEMETRY</span>
-            <span style="opacity: 0.4;">•</span>
-            <span class="pill-coord">29.967° N, 76.818° E (Alluvial Agro-Zone)</span>
+            <span>SEED-TO-HARVEST AI PIPELINE</span>
+            <span style="opacity: 0.35;">•</span>
+            <span class="pill-coord">4-Step Agronomic Decision Engine</span>
           </div>
 
-          <div class="telemetry-cards">
-            <!-- Card 1: Soil Status -->
+          <div class="telemetry-cards" id="workflow-stage-cards">
+            <!-- Stage 1 -->
             <div class="agro-card">
               <div class="card-head">
-                <span class="card-tag" data-i18n="landing.card_soil_tag">Soil Bio-Chemistry</span>
-                <span class="card-badge">ICAR Loam Protocol</span>
+                <span class="stage-num">STEP 01</span>
+                <span class="card-badge">Computer Vision</span>
               </div>
-              <div class="card-metric">28.4<span class="unit">% VWC</span></div>
-              <div class="card-desc" data-i18n="landing.card_soil_desc">Volumetric Soil Moisture</div>
+              <div class="stage-title">Soil Vision Scan</div>
+              <div class="card-desc">Instant optical soil texture, moisture, and nutrient deficiency analysis from any smartphone camera.</div>
               <div class="card-meta">
-                <span>pH 6.8 Neutral</span>
-                <span>N: 242 kg/ha</span>
-                <span>EC: 0.42 dS/m</span>
+                <span>NPK Estimate</span>
+                <span>pH Balance</span>
+                <span>Zero Lab Wait</span>
               </div>
             </div>
 
-            <!-- Card 2: Precision Water Budget -->
-            <div class="agro-card">
+            <!-- Stage 2 -->
+            <div class="agro-card" data-stage-title="02 · ML Crop & Variety Match" data-stage-tip="Matches your soil profile, rainfall outlook, and local sowing window to high-yield, disease-resilient cultivars.">
               <div class="card-head">
-                <span class="card-tag" data-i18n="landing.card_water_tag">Precision Water</span>
-                <span class="card-badge">FAO-56 Penman-Monteith</span>
+                <span class="stage-num">STEP 02</span>
+                <span class="card-badge">Yield AI</span>
               </div>
-              <div class="card-metric">4.2<span class="unit">mm/day</span></div>
-              <div class="card-desc" data-i18n="landing.card_water_desc">Crop Evapotranspiration (ET₀)</div>
+              <div class="stage-title">Smart Crop Match</div>
+              <div class="card-desc">Ranks optimal Kharif &amp; Rabi varieties tailored to your district climate and soil chemistry.</div>
               <div class="card-meta">
-                <span>Kc: 1.05 (Tillering)</span>
+                <span>Seed Rate</span>
+                <span>Sowing Window</span>
+                <span>+18% Target Yield</span>
+              </div>
+            </div>
+
+            <!-- Stage 3 -->
+            <div class="agro-card" data-stage-title="03 · Precision Water Scheduling" data-stage-tip="Combines live weather forecasts with crop growth stage to skip unnecessary irrigation before rainfall.">
+              <div class="card-head">
+                <span class="stage-num">STEP 03</span>
+                <span class="card-badge">Hydro-Sync</span>
+              </div>
+              <div class="stage-title">Adaptive Irrigation</div>
+              <div class="card-desc">Dynamic watering schedules driven by local humidity, heat stress, and root-zone depletion.</div>
+              <div class="card-meta">
+                <span>Rain Auto-Skip</span>
+                <span>Drip Timing</span>
                 <span>Save 35% Water</span>
-                <span>Next: 18 hrs</span>
               </div>
             </div>
 
-            <!-- Card 3: Satellite Multispectral Canopy -->
-            <div class="agro-card">
+            <!-- Stage 4 -->
+            <div class="agro-card" data-stage-title="04 · APMC Mandi Market Timing" data-stage-tip="Compares nearby APMC mandi modal rates, arrivals, and 7-day price momentum so you sell at peak margin.">
               <div class="card-head">
-                <span class="card-tag" data-i18n="landing.card_canopy_tag">Canopy Vigor</span>
-                <span class="card-badge">Sentinel-2 Multispectral</span>
+                <span class="stage-num">STEP 04</span>
+                <span class="card-badge">Market Intel</span>
               </div>
-              <div class="card-metric">0.74<span class="unit">NDVI</span></div>
-              <div class="card-desc" data-i18n="landing.card_canopy_desc">Vegetative Health & Chlorophyll</div>
+              <div class="stage-title">Mandi Peak Sell</div>
+              <div class="card-desc">Tracks nearby APMC rates, MSP benchmarks, and arrival trends to time your harvest sale.</div>
               <div class="card-meta">
-                <span>Vigor: High</span>
-                <span>Biomass: 3.8 t/ha</span>
-                <span>Chlorosis: 0%</span>
-              </div>
-            </div>
-
-            <!-- Card 4: Mandi APMC Arbitrage -->
-            <div class="agro-card">
-              <div class="card-head">
-                <span class="card-tag" data-i18n="landing.card_mandi_tag">Mandi Market APMC</span>
-                <span class="card-badge trend-up">▲ +3.8% 7d</span>
-              </div>
-              <div class="card-metric">₹2,340<span class="unit">/quintal</span></div>
-              <div class="card-desc" data-i18n="landing.card_mandi_desc">Wheat HD-2967 (Modal Rate)</div>
-              <div class="card-meta">
-                <span>Khanna APMC</span>
-                <span>Arrivals: 4,800q</span>
-                <span>MSP: ₹2,275</span>
+                <span>Live APMC Rates</span>
+                <span>MSP Alerts</span>
+                <span>Best Route</span>
               </div>
             </div>
           </div>
@@ -1534,14 +1730,14 @@
         <ul>
           <li><a href="/login" data-i18n="landing.nav_login">Sign In</a></li>
           <li><a href="/register" data-i18n="landing.nav_get_started">Create Account</a></li>
-          <li><a href="/forgot-password">Password Reset</a></li>
+          <li><a href="/forgot-password" data-i18n="landing.footer_reset">Password Reset</a></li>
         </ul>
       </div>
     </div>
 
     <div class="footer-bottom">
       <div data-i18n="landing.footer_rights">© 2026 Geosense Smart Agriculture. All rights reserved.</div>
-      <div>Designed for modern, sustainable agriculture.</div>
+      <div data-i18n="landing.footer_designed">Designed for modern, sustainable agriculture.</div>
     </div>
   </footer>
   <script src="js/liquid-glass-reveal.js"></script>
@@ -1897,7 +2093,7 @@
     }
 
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
 
     /* ==========================================================================
        4. Main Animation Loop
@@ -1932,6 +2128,50 @@
     document.addEventListener('DOMContentLoaded', () => {
       if (typeof window.initLiquidWaterNavbar === 'function') {
         window.liquidNav = window.initLiquidWaterNavbar('#nav', { tone: 'light', sound: false });
+      }
+      const picker = document.getElementById('nav-lang-picker');
+      const select = document.getElementById('landing-lang-select');
+      const menu = document.getElementById('nav-lang-menu');
+      const display = document.getElementById('nav-lang-display');
+      if (picker && select && menu && display) {
+        const syncPicker = () => {
+          const val = select.value || 'en';
+          menu.querySelectorAll('.nav-lang-option').forEach((btn) => {
+            const active = btn.dataset.lang === val;
+            btn.classList.toggle('is-selected', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            if (active) {
+              const txt = btn.querySelector('span:first-child');
+              if (txt) display.textContent = txt.textContent;
+            }
+          });
+        };
+        picker.addEventListener('click', (e) => {
+          if (e.target.closest('.nav-lang-menu')) return;
+          e.stopPropagation();
+          picker.classList.toggle('is-open');
+        });
+        menu.addEventListener('click', (e) => {
+          const btn = e.target.closest('.nav-lang-option');
+          if (!btn) return;
+          e.stopPropagation();
+          const lang = btn.dataset.lang;
+          if (lang && select.value !== lang) {
+            select.value = lang;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          syncPicker();
+          picker.classList.remove('is-open');
+        });
+        document.addEventListener('click', (e) => {
+          if (!picker.contains(e.target)) picker.classList.remove('is-open');
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') picker.classList.remove('is-open');
+        });
+        select.addEventListener('change', syncPicker);
+        window.addEventListener('geosense:langchange', syncPicker);
+        syncPicker();
       }
     });
   </script>
