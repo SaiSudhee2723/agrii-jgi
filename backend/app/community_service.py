@@ -83,9 +83,13 @@ class SharedCommunityService:
 
                 user_ids = list({str(p.get("user_id")) for p in sb_posts if p.get("user_id")})
                 prof_map: Dict[str, Dict[str, Any]] = {}
+                farm_loc_map: Dict[str, str] = {}
                 if user_ids:
                     for pr in (sb.table("profiles").select("id,full_name,region,avatar_url").in_("id", user_ids).execute().data or []):
                         prof_map[str(pr["id"])] = pr
+                    for fr in (sb.table("farms").select("user_id,location_name").in_("user_id", user_ids).execute().data or []):
+                        if fr.get("location_name"):
+                            farm_loc_map[str(fr["user_id"])] = str(fr["location_name"])
 
                 post_ids = [str(p["id"]) for p in sb_posts]
                 comments_by_post: Dict[str, List[CommentResponse]] = {pid: [] for pid in post_ids}
@@ -127,6 +131,8 @@ class SharedCommunityService:
                     pid = str(p["id"])
                     uid_p = str(p.get("user_id") or "")
                     prof = prof_map.get(uid_p, {})
+                    raw_reg = (prof.get("region") or "").strip()
+                    resolved_loc = farm_loc_map.get(uid_p) or ("" if raw_reg.lower() == "punjab" else raw_reg)
                     p_comments = comments_by_post.get(pid, [])
                     sb_results.append(
                         PostResponse(
@@ -135,7 +141,7 @@ class SharedCommunityService:
                             user_id=uid_p,
                             author_name=prof.get("full_name") or "Farmer Member",
                             author_email="",
-                            author_location=prof.get("region") or "",
+                            author_location=resolved_loc,
                             author_avatar=prof.get("avatar_url") or "",
                             title=p.get("title") or "",
                             body=p.get("content") or "",
@@ -284,6 +290,8 @@ class SharedCommunityService:
         supabase = get_supabase_admin_client() or get_supabase_client()
         if supabase and _is_uuid(eff_id):
             try:
+                if eff_loc and eff_loc.lower() != "punjab":
+                    supabase.table("profiles").update({"region": eff_loc}).eq("id", eff_id).execute()
                 supabase.table("community_posts").insert(
                     {
                         "id": post_id,

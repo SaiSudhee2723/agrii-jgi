@@ -149,7 +149,7 @@ def _upsert_local_auth_user(
 def _upsert_oauth_local_user(
     email: str,
     full_name: str,
-    region: str = "Punjab",
+    region: str = "",
     avatar_url: Optional[str] = None,
     preferred_id: Optional[str] = None,
     provider: str = "google_local",
@@ -157,7 +157,7 @@ def _upsert_oauth_local_user(
     """Upserts a Google OAuth or Google-Local farmer into geosense_local.db and issues a local JWT."""
     email_norm = email.strip().lower()
     display_name = (full_name or "").strip() or email_norm.split("@")[0] or "Farmer Member"
-    farm_region = (region or "").strip() or "Punjab"
+    farm_region = (region or "").strip()
     now_str = datetime.utcnow().isoformat() + "Z"
 
     # Resolve or provision a real Supabase auth.users UUID when Supabase Admin is reachable
@@ -186,13 +186,15 @@ def _upsert_oauth_local_user(
 
             if supabase_uid:
                 try:
-                    sb_admin.table("profiles").upsert({
+                    prof_upsert = {
                         "id": supabase_uid,
                         "full_name": display_name,
-                        "region": farm_region,
                         "avatar_url": avatar_url,
                         "updated_at": now_str,
-                    }).execute()
+                    }
+                    if farm_region:
+                        prof_upsert["region"] = farm_region
+                    sb_admin.table("profiles").upsert(prof_upsert).execute()
                 except Exception as exc:
                     logger.warning(f"Supabase profile upsert skipped: {exc}")
 
