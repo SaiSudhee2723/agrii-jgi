@@ -1,0 +1,13 @@
+# Exclude offline ML training datasets, local virtualenvs, and local DBs from Vercel uploads
+ml_npk/
+venv/
+backend/venv/
+backend/geosense_local.db
+backend/.env
+.env
+node_modules/
+frontend/node_modules/
+__pycache__/
+*.pyc
+*.pt
+PROJECT_DOCUMENTATION.md
