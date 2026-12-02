@@ -65,6 +65,7 @@ desktop.ini
 *.tflite
 *.bin
 *.onnx
+!backend/app/models/*.onnx
 
 # Logs
 logs/
