@@ -12,7 +12,12 @@ from typing import List, Optional, Dict, Any
 
 from app.schemas.community import PostCreate, PostResponse, CommentCreate, CommentResponse
 from app.core.database import get_sqlite_conn
-from app.core.supabase import get_supabase_client
+from app.core.supabase import get_supabase_client, get_supabase_admin_client
+
+
+def _is_uuid(val: Optional[str]) -> bool:
+    s = str(val or "").strip()
+    return len(s) == 36 and "-" in s
 
 logger = logging.getLogger("geosense.community")
 
@@ -58,6 +63,97 @@ class SharedCommunityService:
         user_email: Optional[str] = None,
         current_user_id: Optional[str] = None,
     ) -> List[PostResponse]:
+        user_ident = (user_email or current_user_id or "").strip().lower()
+
+        # Prefer shared Supabase community_posts so all accounts & Vercel instances see the same feed
+        sb = get_supabase_admin_client() or get_supabase_client()
+        if sb:
+            try:
+                q_sb = sb.table("community_posts").select("*").order("created_at", desc=True).limit(80)
+                if category and category.strip().lower() not in ("", "all"):
+                    q_sb = q_sb.eq("category", category.strip())
+                sb_posts = q_sb.execute().data or []
+
+                if search_query and search_query.strip():
+                    sq = search_query.strip().lower()
+                    sb_posts = [
+                        p for p in sb_posts
+                        if sq in (p.get("title") or "").lower() or sq in (p.get("content") or "").lower()
+                    ]
+
+                user_ids = list({str(p.get("user_id")) for p in sb_posts if p.get("user_id")})
+                prof_map: Dict[str, Dict[str, Any]] = {}
+                if user_ids:
+                    for pr in (sb.table("profiles").select("id,full_name,region,avatar_url").in_("id", user_ids).execute().data or []):
+                        prof_map[str(pr["id"])] = pr
+
+                post_ids = [str(p["id"]) for p in sb_posts]
+                comments_by_post: Dict[str, List[CommentResponse]] = {pid: [] for pid in post_ids}
+                liked_post_ids = set()
+                if post_ids:
+                    c_rows = sb.table("community_comments").select("*").in_("post_id", post_ids).order("created_at", desc=False).execute().data or []
+                    c_uids = list({str(c.get("user_id")) for c in c_rows if c.get("user_id")})
+                    for cid_u in c_uids:
+                        if cid_u not in prof_map:
+                            try:
+                                pr2 = sb.table("profiles").select("id,full_name,avatar_url").eq("id", cid_u).limit(1).execute().data or []
+                                if pr2:
+                                    prof_map[cid_u] = pr2[0]
+                            except Exception:
+                                pass
+                    for c in c_rows:
+                        pid_c = str(c["post_id"])
+                        c_uid = str(c.get("user_id") or "")
+                        c_prof = prof_map.get(c_uid, {})
+                        comments_by_post.setdefault(pid_c, []).append(
+                            CommentResponse(
+                                id=str(c["id"]),
+                                post_id=pid_c,
+                                user_id=c_uid,
+                                author_name=c_prof.get("full_name") or "Farmer Member",
+                                author_email="",
+                                author_avatar=c_prof.get("avatar_url") or "",
+                                body=c.get("content") or "",
+                                content=c.get("content") or "",
+                                created_at=c.get("created_at") or "",
+                            )
+                        )
+                    if _is_uuid(current_user_id):
+                        l_rows = sb.table("post_likes").select("post_id").eq("user_id", str(current_user_id)).in_("post_id", post_ids).execute().data or []
+                        liked_post_ids = {str(lr["post_id"]) for lr in l_rows}
+
+                sb_results: List[PostResponse] = []
+                for p in sb_posts:
+                    pid = str(p["id"])
+                    uid_p = str(p.get("user_id") or "")
+                    prof = prof_map.get(uid_p, {})
+                    p_comments = comments_by_post.get(pid, [])
+                    sb_results.append(
+                        PostResponse(
+                            id=pid,
+                            author_id=uid_p,
+                            user_id=uid_p,
+                            author_name=prof.get("full_name") or "Farmer Member",
+                            author_email="",
+                            author_location=prof.get("region") or "",
+                            author_avatar=prof.get("avatar_url") or "",
+                            title=p.get("title") or "",
+                            body=p.get("content") or "",
+                            content=p.get("content") or "",
+                            category=p.get("category") or "general",
+                            image_url=p.get("image_url"),
+                            likes_count=int(p.get("likes_count") or 0),
+                            comments_count=max(int(p.get("comments_count") or 0), len(p_comments)),
+                            liked_by_me=pid in liked_post_ids,
+                            has_liked=pid in liked_post_ids,
+                            comments=p_comments,
+                            created_at=p.get("created_at") or "",
+                        )
+                    )
+                return sb_results
+            except Exception as exc:
+                logger.warning(f"Supabase community list fallback to SQLite: {exc}")
+
         conn = get_sqlite_conn()
         cursor = conn.cursor()
 
@@ -184,9 +280,9 @@ class SharedCommunityService:
         conn.commit()
         conn.close()
 
-        # Best-effort Supabase sync when reachable
-        supabase = get_supabase_client()
-        if supabase and eff_id not in ("anonymous", "guest-farmer-local"):
+        # Persist to shared Supabase community_posts so all accounts see the post
+        supabase = get_supabase_admin_client() or get_supabase_client()
+        if supabase and _is_uuid(eff_id):
             try:
                 supabase.table("community_posts").insert(
                     {
@@ -195,10 +291,11 @@ class SharedCommunityService:
                         "title": title,
                         "content": body_text,
                         "category": category,
+                        "image_url": post_in.image_url,
                     }
                 ).execute()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(f"Supabase community_posts insert failed: {exc}")
 
         return PostResponse(
             id=post_id,
@@ -223,6 +320,24 @@ class SharedCommunityService:
 
     @classmethod
     async def toggle_like(cls, post_id: str, user_identifier: str) -> Dict[str, Any]:
+        sb = get_supabase_admin_client() or get_supabase_client()
+        if sb and _is_uuid(user_identifier) and _is_uuid(post_id):
+            try:
+                uid_s = str(user_identifier).strip()
+                existing_sb = sb.table("post_likes").select("post_id").eq("post_id", post_id).eq("user_id", uid_s).limit(1).execute().data or []
+                if existing_sb:
+                    sb.table("post_likes").delete().eq("post_id", post_id).eq("user_id", uid_s).execute()
+                    liked_sb = False
+                else:
+                    sb.table("post_likes").insert({"post_id": post_id, "user_id": uid_s}).execute()
+                    liked_sb = True
+                cnt_res = sb.table("post_likes").select("post_id", count="exact").eq("post_id", post_id).execute()
+                sb_likes = int(cnt_res.count or len(cnt_res.data or []))
+                sb.table("community_posts").update({"likes_count": sb_likes}).eq("id", post_id).execute()
+                return {"post_id": post_id, "likes_count": sb_likes, "liked_by_me": liked_sb, "has_liked": liked_sb}
+            except Exception as exc:
+                logger.warning(f"Supabase toggle_like fallback to SQLite: {exc}")
+
         ident = (user_identifier or "anonymous").strip().lower()
         conn = get_sqlite_conn()
         cursor = conn.cursor()
@@ -276,6 +391,52 @@ class SharedCommunityService:
         comment_id = str(uuid.uuid4())
         now_str = _utc_iso_now()
 
+        sb = get_supabase_admin_client() or get_supabase_client()
+        if sb and _is_uuid(user_id) and _is_uuid(post_id):
+            try:
+                sb.table("community_comments").insert(
+                    {
+                        "id": comment_id,
+                        "post_id": post_id,
+                        "user_id": str(user_id),
+                        "content": body_text,
+                    }
+                ).execute()
+                c_res = sb.table("community_comments").select("*").eq("post_id", post_id).order("created_at", desc=False).execute().data or []
+                sb.table("community_posts").update({"comments_count": len(c_res)}).eq("id", post_id).execute()
+                sb_comments = [
+                    CommentResponse(
+                        id=str(c["id"]),
+                        post_id=post_id,
+                        user_id=str(c.get("user_id") or ""),
+                        author_name=eff_name if str(c["id"]) == comment_id else "Farmer Member",
+                        author_email="",
+                        author_avatar="",
+                        body=c.get("content") or "",
+                        content=c.get("content") or "",
+                        created_at=c.get("created_at") or "",
+                    )
+                    for c in c_res
+                ]
+                created_sb = CommentResponse(
+                    id=comment_id,
+                    post_id=post_id,
+                    user_id=user_id,
+                    author_name=eff_name,
+                    author_email=eff_email,
+                    author_avatar="",
+                    body=body_text,
+                    content=body_text,
+                    created_at=now_str,
+                )
+                return {
+                    "comment": created_sb.model_dump(),
+                    "comments": [c.model_dump() for c in sb_comments],
+                    "comments_count": len(sb_comments),
+                }
+            except Exception as exc:
+                logger.warning(f"Supabase add_comment fallback to SQLite: {exc}")
+
         conn = get_sqlite_conn()
         cursor = conn.cursor()
         cursor.execute(
@@ -309,6 +470,20 @@ class SharedCommunityService:
 
     @classmethod
     async def delete_post(cls, post_id: str, user_identifier: str, user_email: Optional[str] = None) -> Dict[str, Any]:
+        sb = get_supabase_admin_client() or get_supabase_client()
+        if sb and _is_uuid(post_id) and _is_uuid(user_identifier):
+            try:
+                p_row = sb.table("community_posts").select("id,user_id").eq("id", post_id).limit(1).execute().data or []
+                if p_row:
+                    if str(p_row[0]["user_id"]).lower() != str(user_identifier).strip().lower():
+                        raise PermissionError("Only the original author can delete this post.")
+                    sb.table("community_posts").delete().eq("id", post_id).execute()
+                    return {"deleted": True, "id": post_id}
+            except PermissionError:
+                raise
+            except Exception as exc:
+                logger.warning(f"Supabase delete_post fallback to SQLite: {exc}")
+
         conn = get_sqlite_conn()
         cursor = conn.cursor()
         cursor.execute("SELECT id, COALESCE(author_id, user_id) AS aid, author_email FROM community_posts WHERE id = ?", (post_id,))
