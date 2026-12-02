@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.database import get_sqlite_conn
 from app.core.security import get_current_user_optional
-from app.core.supabase import get_supabase_client
+from app.core.supabase import get_supabase_client, get_supabase_admin_client
 from app.schemas.profile import FarmerProfileSetupRequest, FarmerProfileResponse
 
 logger = logging.getLogger("geosense.api.profile")
@@ -43,6 +43,41 @@ async def get_my_farmer_profile(
         )
         row = cursor.fetchone()
         if not row:
+            # Fallback to Supabase profiles + farms when local SQLite is empty (e.g. Vercel cold start)
+            sb = get_supabase_admin_client() or get_supabase_client()
+            uid = str((current_user or {}).get("sub") or "").strip()
+            if sb and uid and len(uid) == 36 and "-" in uid:
+                try:
+                    p_res = sb.table("profiles").select("*").eq("id", uid).limit(1).execute()
+                    f_res = sb.table("farms").select("*").eq("user_id", uid).order("updated_at", desc=True).limit(1).execute()
+                    p_data = (p_res.data or [None])[0]
+                    f_data = (f_res.data or [None])[0]
+                    if p_data and f_data:
+                        loc_parts = [p.strip() for p in (f_data.get("location_name") or "").split(",") if p.strip()]
+                        village = loc_parts[0] if len(loc_parts) > 0 else ""
+                        district = loc_parts[1] if len(loc_parts) > 1 else ""
+                        state = loc_parts[2] if len(loc_parts) > 2 else ""
+                        crops = f_data.get("primary_crops") or []
+                        return FarmerProfileResponse(
+                            user_identifier=ident,
+                            full_name=p_data.get("full_name") or "",
+                            mobile_number=p_data.get("phone") or "",
+                            place_village=village,
+                            district=district,
+                            state=state,
+                            latitude=float(f_data["latitude"]) if f_data.get("latitude") is not None else None,
+                            longitude=float(f_data["longitude"]) if f_data.get("longitude") is not None else None,
+                            farm_area_acres=float(f_data.get("area_acres") or 0.0),
+                            soil_type=f_data.get("soil_type") or "",
+                            primary_crop=crops[0] if crops else "",
+                            irrigation_type=f_data.get("irrigation_source") or "",
+                            role=p_data.get("role") or "farmer",
+                            preferred_lang=p_data.get("preferred_language") or "en",
+                            profile_completed=True,
+                            updated_at=p_data.get("updated_at"),
+                        )
+                except Exception as exc:
+                    logger.warning(f"Supabase profile fallback skipped: {exc}")
             return FarmerProfileResponse(user_identifier=ident, profile_completed=False)
 
         return FarmerProfileResponse(
@@ -145,13 +180,14 @@ async def setup_farmer_profile(
     finally:
         conn.close()
 
-    # Best-effort Supabase sync when online
-    supabase = get_supabase_client()
-    if supabase and current_user and current_user.get("sub"):
+    # Best-effort Supabase sync when online (uses admin client to bypass RLS safely for backend-verified user)
+    supabase = get_supabase_admin_client() or get_supabase_client()
+    uid = str((current_user or {}).get("sub") or "").strip()
+    if supabase and uid and len(uid) == 36 and "-" in uid:
         try:
             supabase.table("profiles").upsert(
                 {
-                    "id": str(current_user["sub"]),
+                    "id": uid,
                     "full_name": payload.full_name.strip(),
                     "phone": payload.mobile_number,
                     "region": region_str,
@@ -160,8 +196,26 @@ async def setup_farmer_profile(
                     "updated_at": now_iso,
                 }
             ).execute()
-        except Exception:
-            pass
+            loc_full = ", ".join([p for p in [payload.place_village.strip(), payload.district.strip(), payload.state.strip()] if p])
+            existing_farm = supabase.table("farms").select("id").eq("user_id", uid).limit(1).execute()
+            farm_payload = {
+                "user_id": uid,
+                "name": f"{payload.place_village.strip()} Farm",
+                "location_name": loc_full,
+                "latitude": payload.latitude,
+                "longitude": payload.longitude,
+                "area_acres": float(payload.farm_area_acres),
+                "soil_type": payload.soil_type.strip(),
+                "primary_crops": [payload.primary_crop.strip()],
+                "irrigation_source": payload.irrigation_type.strip(),
+                "updated_at": now_iso,
+            }
+            if existing_farm.data:
+                supabase.table("farms").update(farm_payload).eq("id", existing_farm.data[0]["id"]).execute()
+            else:
+                supabase.table("farms").insert(farm_payload).execute()
+        except Exception as exc:
+            logger.warning(f"Supabase profile/farm sync skipped: {exc}")
 
     return FarmerProfileResponse(
         user_identifier=ident,

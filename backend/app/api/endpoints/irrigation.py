@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.schemas.irrigation import IrrigationCalculationRequest, IrrigationCalculationResponse
 from app.services.irrigation_service import IrrigationService
 from app.core.security import get_current_user_optional
-from app.core.supabase import get_supabase_client
+from app.core.supabase import get_supabase_client, get_supabase_admin_client
 from app.core.database import get_sqlite_conn
 
 logger = logging.getLogger("geosense.api.irrigation")
@@ -64,7 +64,7 @@ async def calculate_irrigation(
         logger.warning(f"Could not persist irrigation record to local db: {e}")
 
     # Persist to Supabase if connected
-    supabase = get_supabase_client()
+    supabase = get_supabase_admin_client() or get_supabase_client()
     if supabase and user_id != "anonymous":
         try:
             record = {

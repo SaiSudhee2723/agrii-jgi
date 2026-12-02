@@ -160,25 +160,61 @@ def _upsert_oauth_local_user(
     farm_region = (region or "").strip() or "Punjab"
     now_str = datetime.utcnow().isoformat() + "Z"
 
+    # Resolve or provision a real Supabase auth.users UUID when Supabase Admin is reachable
+    supabase_uid: Optional[str] = None
+    if _is_supabase_reachable():
+        sb_admin = get_supabase_admin_client()
+        if sb_admin:
+            try:
+                created = sb_admin.auth.admin.create_user({
+                    "email": email_norm,
+                    "email_confirm": True,
+                    "user_metadata": {"full_name": display_name, "avatar_url": avatar_url},
+                })
+                if created and getattr(created, "user", None):
+                    supabase_uid = str(created.user.id)
+            except Exception:
+                try:
+                    users_resp = sb_admin.auth.admin.list_users(page=1, per_page=1000)
+                    user_list = getattr(users_resp, "users", None) or (users_resp if isinstance(users_resp, list) else [])
+                    for u in user_list:
+                        if (getattr(u, "email", "") or "").strip().lower() == email_norm:
+                            supabase_uid = str(u.id)
+                            break
+                except Exception as exc:
+                    logger.warning(f"Supabase user lookup skipped: {exc}")
+
+            if supabase_uid:
+                try:
+                    sb_admin.table("profiles").upsert({
+                        "id": supabase_uid,
+                        "full_name": display_name,
+                        "region": farm_region,
+                        "avatar_url": avatar_url,
+                        "updated_at": now_str,
+                    }).execute()
+                except Exception as exc:
+                    logger.warning(f"Supabase profile upsert skipped: {exc}")
+
     conn = get_sqlite_conn()
     try:
         cursor = conn.cursor()
         cursor.execute("SELECT id, region, phone FROM local_auth_users WHERE lower(email) = ?", (email_norm,))
         existing = cursor.fetchone()
         if existing:
-            uid = str(existing["id"])
+            uid = supabase_uid or str(existing["id"])
             effective_region = farm_region if region else (existing["region"] or "Punjab")
             cursor.execute(
                 """
                 UPDATE local_auth_users
-                SET full_name = ?, region = COALESCE(?, region), auth_provider = ?, updated_at = ?
-                WHERE id = ?
+                SET id = ?, full_name = ?, region = COALESCE(?, region), auth_provider = ?, updated_at = ?
+                WHERE lower(email) = ?
                 """,
-                (display_name, effective_region, provider, now_str, uid),
+                (uid, display_name, effective_region, provider, now_str, email_norm),
             )
             conn.commit()
         else:
-            uid = preferred_id or f"google-{uuid.uuid4()}"
+            uid = supabase_uid or preferred_id or f"google-{uuid.uuid4()}"
             random_hash = hash_password(secrets.token_urlsafe(32))
             cursor.execute(
                 """

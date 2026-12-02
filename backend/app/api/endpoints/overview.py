@@ -3,6 +3,7 @@ from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, Query
 from app.core.security import get_current_user_optional
 from app.core.database import get_sqlite_conn
+from app.core.supabase import get_supabase_admin_client, get_supabase_client
 from app.services.weather_service import WeatherService
 
 logger = logging.getLogger("geosense.api.overview")
@@ -72,6 +73,38 @@ async def get_dashboard_overview_stats(
     """, (user_id,))
     latest_irrig_row = cursor.fetchone()
     latest_irrigation = dict(latest_irrig_row) if latest_irrig_row else None
+
+    # Fallback to Supabase when local SQLite has 0 records (e.g. Vercel serverless)
+    if user_id != "anonymous" and len(str(user_id)) == 36 and "-" in str(user_id):
+        sb = get_supabase_admin_client() or get_supabase_client()
+        if sb:
+            try:
+                if soil_count == 0:
+                    s_res = sb.table("soil_analysis").select("*", count="exact").eq("user_id", str(user_id)).order("created_at", desc=True).limit(1).execute()
+                    soil_count = int(s_res.count or len(s_res.data or []))
+                    if s_res.data:
+                        s0 = s_res.data[0]
+                        qd = s0.get("quality_details") or {}
+                        latest_soil = {
+                            "measurement_type": qd.get("measurement_type") or "vision_npk_onnx",
+                            "nitrogen_ppm": qd.get("nitrogen_ppm"),
+                            "phosphorus_ppm": qd.get("phosphorus_ppm"),
+                            "potassium_ppm": qd.get("potassium_ppm"),
+                            "soil_condition": s0.get("soil_condition"),
+                            "created_at": s0.get("created_at"),
+                        }
+                if crop_count == 0:
+                    c_res = sb.table("crop_recommendations").select("*", count="exact").eq("user_id", str(user_id)).order("created_at", desc=True).limit(1).execute()
+                    crop_count = int(c_res.count or len(c_res.data or []))
+                    if c_res.data:
+                        latest_crop = c_res.data[0]
+                if irrigation_count == 0:
+                    i_res = sb.table("irrigation_records").select("*", count="exact").eq("user_id", str(user_id)).order("created_at", desc=True).limit(1).execute()
+                    irrigation_count = int(i_res.count or len(i_res.data or []))
+                    if i_res.data:
+                        latest_irrigation = i_res.data[0]
+            except Exception as exc:
+                logger.warning(f"Supabase overview fallback skipped: {exc}")
 
     # 4. Compile Real Recent Activities
     activities: List[Dict[str, Any]] = []

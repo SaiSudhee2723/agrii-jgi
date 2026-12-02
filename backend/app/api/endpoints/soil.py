@@ -14,7 +14,7 @@ from app.services.soil_service import SoilAnalysisService
 from app.services.npk_inference_service import NPKInferenceService
 from app.services.soil_validator import validate_soil_image
 from app.core.security import get_current_user_optional, get_current_user_required
-from app.core.supabase import get_supabase_client
+from app.core.supabase import get_supabase_client, get_supabase_admin_client
 from app.core.database import get_sqlite_conn
 
 logger = logging.getLogger("geosense.api.soil")
@@ -123,7 +123,7 @@ async def analyze_soil_image(
         logger.warning(f"Could not save soil image analysis to local database: {e}")
 
     # Also persist to Supabase if available
-    supabase = get_supabase_client()
+    supabase = get_supabase_admin_client() or get_supabase_client()
     if supabase and user_id != "anonymous":
         try:
             supabase.table("soil_analysis").insert({
@@ -276,7 +276,7 @@ async def predict_soil_npk(
     except Exception as e:
         logger.warning(f"Could not save NPK vision scan to local database: {e}")
 
-    supabase = get_supabase_client()
+    supabase = get_supabase_admin_client() or get_supabase_client()
     if supabase and user_id != "anonymous":
         try:
             supabase.table("soil_analysis").insert({
@@ -359,7 +359,7 @@ async def save_manual_soil_test(
         logger.error(f"Failed to persist soil test to local db: {e}")
 
     # Also persist to Supabase if connected
-    supabase = get_supabase_client()
+    supabase = get_supabase_admin_client() or get_supabase_client()
     if supabase and user_id != "anonymous":
         try:
             supabase.table("soil_analysis").insert({
@@ -447,5 +447,32 @@ async def get_soil_test_history(
             created_at=r["created_at"],
             data_source=data_source
         ))
+
+    if not rows and user_id != "anonymous" and len(str(user_id)) == 36 and "-" in str(user_id):
+        sb = get_supabase_admin_client() or get_supabase_client()
+        if sb:
+            try:
+                sb_res = sb.table("soil_analysis").select("*").eq("user_id", str(user_id)).order("created_at", desc=True).limit(20).execute()
+                for item in (sb_res.data or []):
+                    qd = item.get("quality_details") or {}
+                    results.append(SoilTestRecord(
+                        id=str(item.get("id")),
+                        user_id=str(item.get("user_id")),
+                        measurement_type=qd.get("measurement_type") or "vision_npk_onnx",
+                        nitrogen=qd.get("nitrogen_ppm"),
+                        phosphorus=qd.get("phosphorus_ppm"),
+                        potassium=qd.get("potassium_ppm"),
+                        ph=qd.get("soil_ph"),
+                        electrical_conductivity=qd.get("electrical_conductivity"),
+                        moisture=qd.get("moisture_pct"),
+                        lab_name=qd.get("lab_name"),
+                        soil_texture=item.get("soil_texture_estimate") or "Standard Field Soil",
+                        condition_summary=item.get("soil_condition") or "Soil analysis recorded",
+                        recommendations=item.get("recommendations") or [],
+                        created_at=item.get("created_at") or "",
+                        data_source="Supabase Cloud Synced",
+                    ))
+            except Exception as e:
+                logger.warning(f"Could not read soil history from Supabase: {e}")
 
     return results
