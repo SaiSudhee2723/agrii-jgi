@@ -10,12 +10,17 @@ import logging
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 import os
+import tempfile
 from app.core.config import settings
 from app.core.supabase import get_supabase_client
 
 logger = logging.getLogger("geosense.database")
 
-DB_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "geosense_local.db")
+_DEFAULT_DB_DIR = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+if os.getenv("VERCEL") or not os.access(_DEFAULT_DB_DIR, os.W_OK):
+    DB_FILE = os.path.join(tempfile.gettempdir(), "geosense_local.db")
+else:
+    DB_FILE = os.path.join(_DEFAULT_DB_DIR, "geosense_local.db")
 
 def get_sqlite_conn():
     conn = sqlite3.connect(DB_FILE)
