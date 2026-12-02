@@ -1086,6 +1086,10 @@ void main(){gl_FragColor=vec4(v_color,1.0);}`;
             preferred_lang: activeLang
           });
           closeSetupOverlay();
+          try {
+            const pKey = 'geosense_farmer_profile_' + getActiveUserIdentifier();
+            localStorage.setItem(pKey, JSON.stringify({ ...(saved || {}), profile_completed: true }));
+          } catch (_) {}
           applyFarmerProfileToDashboard(saved);
           playWelcomeAnimation(saved);
         } catch (err) {
@@ -1099,16 +1103,38 @@ void main(){gl_FragColor=vec4(v_color,1.0);}`;
       });
     }
 
+    const profileCacheKey = 'geosense_farmer_profile_' + getActiveUserIdentifier();
+    let cachedProf = null;
+    try {
+      const raw = localStorage.getItem(profileCacheKey);
+      if (raw) cachedProf = JSON.parse(raw);
+    } catch (_) {}
+
+    if (cachedProf && cachedProf.profile_completed) {
+      applyFarmerProfileToDashboard(cachedProf);
+    }
+
     if (window.GeosenseApi && typeof window.GeosenseApi.getFarmerProfile === 'function') {
       window.GeosenseApi.getFarmerProfile(getActiveUserIdentifier())
         .then((prof) => {
           if (prof && prof.profile_completed) {
+            try { localStorage.setItem(profileCacheKey, JSON.stringify(prof)); } catch (_) {}
             applyFarmerProfileToDashboard(prof);
+          } else if (cachedProf && cachedProf.profile_completed) {
+            // Re-sync cached profile to backend silently (e.g. after serverless cold start)
+            window.GeosenseApi.setupFarmerProfile({
+              ...cachedProf,
+              user_identifier: getActiveUserIdentifier()
+            }).catch(() => {});
           } else {
             openSetupOverlay(false);
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cachedProf || !cachedProf.profile_completed) {
+            openSetupOverlay(false);
+          }
+        });
     }
   }
 
