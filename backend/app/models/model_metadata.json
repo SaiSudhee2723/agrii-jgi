@@ -10,8 +10,8 @@
     "K"
   ],
   "units": "kg/ha",
-  "train_samples": 3716,
-  "val_samples": 862,
+  "train_samples": 3768,
+  "val_samples": 875,
   "thresholds": {
     "N": {
       "low_lt": 280.0,
@@ -27,16 +27,16 @@
     }
   },
   "best_metrics": {
-    "best_epoch": 26,
-    "val_loss": 0.0432,
-    "mae_N": 9.57,
-    "mae_P": 0.8,
-    "mae_K": 7.31,
-    "mean_mae": 5.89,
-    "cls_acc_N": 98.72,
-    "cls_acc_P": 99.19,
-    "cls_acc_K": 98.26,
-    "mean_cls_acc": 98.72
+    "best_epoch": 14,
+    "val_loss": 0.0401,
+    "mae_N": 9.36,
+    "mae_P": 0.77,
+    "mae_K": 7.05,
+    "mean_mae": 5.72,
+    "cls_acc_N": 97.94,
+    "cls_acc_P": 99.31,
+    "cls_acc_K": 98.29,
+    "mean_cls_acc": 98.51
   },
-  "trained_at": "2026-11-27T12:41:21Z"
+  "trained_at": "2026-12-07T20:13:21Z"
 }
